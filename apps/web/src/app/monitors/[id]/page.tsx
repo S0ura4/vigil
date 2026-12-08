@@ -10,6 +10,7 @@ import { SiteIntel } from "@/components/SiteIntel";
 import { eq } from "drizzle-orm";
 import { siteIntel } from "@vigil/db";
 import { db } from "@/lib/db";
+import { getSql } from "@vigil/db";
 import { headers } from "next/headers";
 import { currentUser } from "@/lib/auth";
 import { monitorAccess } from "@/lib/access";
@@ -29,6 +30,11 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
   const m = await monitorDetail(id);
   if (!m) notFound();
   const [intel] = await db().select().from(siteIntel).where(eq(siteIntel.monitorId, m.id));
+  const owners = me?.role === "admin"
+    ? await getSql()<Array<{ username: string; co: boolean }>>`
+        SELECT u.username, false AS co FROM monitors mm JOIN users u ON u.id = mm.owner_id WHERE mm.id = ${m.id}
+        UNION ALL SELECT u.username, true FROM monitor_shares s JOIN users u ON u.id = s.user_id WHERE s.monitor_id = ${m.id} AND s.co_owner`
+    : [];
 
   const status = m.paused ? "paused" : m.state?.status ?? "unknown";
 
@@ -42,6 +48,7 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
             <span className={`dot ${status}`} /> {m.name}
           </h1>
           <p className="mono" style={{ fontSize: 13 }}>{m.method} {m.url} · every {m.intervalSec}s</p>
+          {owners.length > 0 && <span className="owner-chip" title="Who added this site. It is checked once; alerts go to every owner.">{owners.length > 1 ? "owners" : "owner"} {owners.map((o) => o.username).join(" · ")}</span>}
           {access.edit ? <TagEditor id={m.id} tags={m.tags ?? []} /> : m.tags?.length ? <div className="tags">{m.tags.map((t) => <span key={t} className="chip">{t}</span>)}</div> : null}
           {!access.owner && !access.coOwner && <p className="dim" style={{ fontSize: 12, marginTop: 6 }}>{access.sharedEdit === null ? "Admin view" : access.sharedEdit ? "Shared with you · you can edit" : "Shared with you · view only"}</p>}
         </div>

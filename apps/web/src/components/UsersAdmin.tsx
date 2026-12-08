@@ -64,7 +64,20 @@ export function UsersAdmin({ users, meId }: { users: UserRow[]; meId: string }) 
               const me = u.id === meId;
               return (
                 <tr key={u.id} style={u.disabled ? { opacity: 0.55 } : undefined}>
-                  <td><b>{u.username}</b>{me && <span className="dim"> (you)</span>}{u.name && <div className="dim" style={{ fontSize: 12 }}>{u.name}</div>}</td>
+                  <td><b>{u.username}</b>{me && <span className="dim"> (you)</span>}{u.name && <div className="dim" style={{ fontSize: 12 }}>{u.name}</div>}
+                    {u.sites.length > 0 ? (
+                      <details className="user-sites">
+                        <summary>{u.sites.length} site{u.sites.length === 1 ? "" : "s"}{u.sites.some((s) => s.status === "down" && !s.paused) ? <span className="pill bad">{u.sites.filter((s) => s.status === "down" && !s.paused).length} down</span> : null}</summary>
+                        <div className="user-site-list">
+                          {u.sites.map((s) => (
+                            <a key={s.id} href={`/monitors/${s.id}`} className="user-site">
+                              <span className={`dot ${s.paused ? "paused" : s.status}`} />{s.name}{s.co && <span className="dim"> · co-owner</span>}
+                            </a>
+                          ))}
+                        </div>
+                      </details>
+                    ) : <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>no sites</div>}
+                  </td>
                   <td>
                     <select className="select" style={{ width: 110, height: 30, padding: "2px 8px" }} value={u.role} disabled={busy}
                       onChange={(e) => run(() => call(`/api/users/${u.id}`, "PATCH", { role: e.target.value }), `${u.username} is now ${e.target.value}.`)}>

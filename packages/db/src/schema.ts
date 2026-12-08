@@ -235,6 +235,7 @@ export const users = pgTable("users", {
   sessionVersion: integer("session_version").notNull().default(1), // bump to sign the user out everywhere
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  notificationsSeenAt: timestamp("notifications_seen_at", { withTimezone: true }),
 });
 
 export type User = typeof users.$inferSelect;

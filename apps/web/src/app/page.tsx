@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { headers } from "next/headers";
-import { listMonitors, openIncidents, upstream } from "@/lib/queries";
+import { listMonitors, openIncidents } from "@/lib/queries";
 import { currentUser } from "@/lib/auth";
-import { CATEGORIES, ago, categoryLabel, categoryTone, duration, host, pct } from "@/lib/format";
+import { CATEGORIES, ago, categoryLabel, categoryTone, host, pct } from "@/lib/format";
 import { Sparkline, UptimeBar } from "@/components/viz";
 import { AddMonitors } from "@/components/AddMonitors";
 import { AutoRefresh } from "@/components/AutoRefresh";
@@ -11,28 +11,21 @@ import { getSql } from "@vigil/db";
 
 export const dynamic = "force-dynamic";
 
-const UP_TONE: Record<string, string> = { none: "ok", minor: "warn", major: "bad", critical: "bad", unknown: "" };
 
-export default async function Overview({ searchParams }: { searchParams: Promise<{ cat?: string; tag?: string; owner?: string }> }) {
-  const { cat, tag, owner } = await searchParams;
+export default async function Overview({ searchParams }: { searchParams: Promise<{ cat?: string; tag?: string }> }) {
+  const { cat, tag } = await searchParams;
   const me = await currentUser(await headers());
   if (!me) return null;
-  const [everything, openAll, ups, pins] = await Promise.all([
-    listMonitors(me), openIncidents(me), upstream(),
+  const [everything, openAll, pins] = await Promise.all([
+    listMonitors(me), openIncidents(me),
     getSql()<Array<{ monitor_id: string }>>`SELECT monitor_id FROM monitor_pins WHERE user_id = ${me.id} ORDER BY position`,
   ]);
 
-  // Admins land on their own sites; every other user's sites live in that user's tab.
-  const isAdmin = me.role === "admin";
-  const ownersOf = (m: (typeof everything)[number]) => [m.ownerName ?? "unowned", ...m.coOwners];
-  const view = isAdmin && owner && owner !== me.username ? owner : null; // null = my sites
-  const all = !isAdmin ? everything : view ? everything.filter((m) => ownersOf(m).includes(view)) : everything.filter((m) => m.mine || m.sharedWithMe);
+  // Everyone (admins too) sees their own sites here: owned, co-owned or shared with them.
+  // Other users' sites are listed on their row of the Users page.
+  const all = everything.filter((m) => m.mine || m.sharedWithMe);
   const inTab = new Set(all.map((m) => m.id));
   const open = openAll.filter((o) => inTab.has(o.i.monitorId));
-  const ownerTabs = isAdmin
-    ? [...everything.flatMap(ownersOf).filter((n) => n !== me.username).reduce((acc, n) => acc.set(n, (acc.get(n) ?? 0) + 1), new Map<string, number>())].sort((a, b) => a[0].localeCompare(b[0]))
-    : [];
-  const mineCount = isAdmin ? everything.filter((m) => m.mine || m.sharedWithMe).length : all.length;
 
   const active = all.filter((m) => !m.paused);
   const down = active.filter((m) => m.state?.status === "down");
@@ -54,10 +47,9 @@ export default async function Overview({ searchParams }: { searchParams: Promise
     .filter((m) => (!cat || m.state?.category === cat) && (!tag || m.tags.includes(tag)))
     .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 
-  const qs = (k: "cat" | "tag" | "owner", v?: string) => {
+  const qs = (k: "cat" | "tag", v?: string) => {
     const p = new URLSearchParams();
-    const next = { cat, tag, owner: view ?? undefined, [k]: v };
-    if (next.owner) p.set("owner", next.owner);
+    const next = { cat, tag, [k]: v };
     if (next.cat) p.set("cat", next.cat);
     if (next.tag) p.set("tag", next.tag);
     const s = p.toString();
@@ -75,47 +67,16 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         {me.role !== "viewer" && <AddMonitors />}
       </div>
 
-      {ownerTabs.length > 0 && (
-        <nav className="tabs owner-tabs" aria-label="Whose sites">
-          <Link className={`tab ${!view ? "on" : ""}`} href="/">My sites <span className="n">{mineCount}</span></Link>
-          {ownerTabs.map(([name, n]) => (
-            <Link key={name} className={`tab ${view === name ? "on" : ""}`} href={`/?owner=${encodeURIComponent(name)}`}>{name} <span className="n">{n}</span></Link>
-          ))}
-        </nav>
-      )}
-
-      <div className="kpis">
-        <div className="card kpi"><div className="label">Up</div><div className="value ok">{up.length}</div><div className="sub">of {active.length} active</div></div>
-        <div className="card kpi"><div className="label">Down</div><div className={`value ${down.length ? "bad" : ""}`}>{down.length}</div><div className="sub">{open.length} open incident{open.length === 1 ? "" : "s"}</div></div>
-        <div className="card kpi"><div className="label">Slow</div><div className={`value ${slow.length ? "warn" : ""}`}>{slow.length}</div><div className="sub">over threshold</div></div>
-        <div className="card kpi"><div className="label">Uptime 24h</div><div className="value">{pct(avgUptime)}</div><div className="sub">avg across sites</div></div>
-        <div className="card kpi"><div className="label">Median latency</div><div className="value">{median ?? "—"}<span style={{ fontSize: 13, color: "var(--text-3)" }}> ms</span></div><div className="sub">last check</div></div>
-      </div>
-
-      {down.length > 0 && (
-        <div className="banner">
-          <h3>Down now</h3>
-          <ul>
-            {down.map((m) => (
-              <li key={m.id}>
-                <span className="dot down" />
-                <Link href={`/monitors/${m.id}`}><b>{m.name}</b></Link>
-                <span className="pill bad">{m.state?.lastStatusCode ?? categoryLabel(m.state?.category)}</span>
-                <span className="meta">down {duration(m.state?.lastChangeAt)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <div className="upstrip">
-        {ups.map(({ p, s }) => (
-          <Link key={p.id} href="/upstream" className="upchip">
-            <span className={`dot ${UP_TONE[s?.indicator ?? "unknown"] === "ok" ? "up" : UP_TONE[s?.indicator ?? "unknown"] === "bad" ? "down" : s?.indicator === "minor" ? "pending" : "unknown"}`} />
-            {p.name}
-            <small>{s?.indicator === "none" ? "operational" : s?.indicator ?? "not polled"}</small>
-          </Link>
-        ))}
+      {/* One slim line instead of five cards: the site list starts higher. Down sites are a toast + the bell. */}
+      <div className="card statline">
+        <span><b className="ok">{up.length}</b> up</span>
+        <span><b className={down.length ? "bad" : ""}>{down.length}</b> down</span>
+        <span><b className={slow.length ? "warn" : ""}>{slow.length}</b> slow</span>
+        {all.length - active.length > 0 && <span><b>{all.length - active.length}</b> paused</span>}
+        <span className="sep" />
+        <span><b>{pct(avgUptime)}</b> uptime 24h</span>
+        <span><b>{median ?? "—"}</b> ms median</span>
+        {open.length > 0 && <Link href="/incidents" className="statline-link">{open.length} open incident{open.length === 1 ? "" : "s"} →</Link>}
       </div>
 
       <div className="toolbar">
@@ -139,7 +100,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         </div>
       ) : (
         <SortableGrid
-          dragEnabled={!cat && !tag && !view}
+          dragEnabled={!cat && !tag}
           initialPinned={pins.map((p) => p.monitor_id)}
           cards={shown.map((m) => {
             const status = m.paused ? "paused" : m.state?.status ?? "unknown";
@@ -150,9 +111,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
                   <span className={`dot ${status}`} />
                   <div style={{ minWidth: 0 }}>
                     <div className="mon-name">{m.name}</div>
-                    <div className="mon-host">{host(m.url)}{me.role === "admin"
-                      ? (m.coOwners.length || !m.mine) && <span className="owner-tag"> · {m.coOwners.length ? `owners ${[m.ownerName ?? "none", ...m.coOwners].join(", ")}` : `owner ${m.ownerName ?? "none"}`}</span>
-                      : !m.mine && <span className="owner-tag"> · shared by {m.ownerName ?? "?"}</span>}</div>
+                    <div className="mon-host">{host(m.url)}</div>
                   </div>
                   <div className="mon-right">
                     {m.paused ? <span className="pill">paused</span> : m.state?.category && (

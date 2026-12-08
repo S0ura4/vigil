@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ComponentType, SVGProps } from "react";
-import { IconBell, IconIncidents, IconMail, IconOverview, IconShield, IconUpstream, IconUsers } from "./Icons";
+import { IconSend, IconIncidents, IconMail, IconOverview, IconShield, IconUpstream, IconUsers } from "./Icons";
 
 type Item = { href: string; label: string; icon: ComponentType<SVGProps<SVGSVGElement>> };
 const ITEMS: Item[] = [
@@ -11,7 +11,7 @@ const ITEMS: Item[] = [
   { href: "/upstream", label: "Upstream", icon: IconUpstream },
   { href: "/security", label: "Security (CVEs)", icon: IconShield },
   { href: "/recipients", label: "Recipients", icon: IconMail },
-  { href: "/alerts", label: "Alerts & email test", icon: IconBell },
+  { href: "/alerts", label: "Alerts & email test", icon: IconSend },
 ];
 
 /** Icon rail on desktop (labels appear when the sidebar opens on hover/focus); icon + label chips on phones. */

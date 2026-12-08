@@ -6,6 +6,7 @@ import { ImpersonationBar } from "@/components/ImpersonationBar";
 import { GlassBackdrop, LiquidGlass } from "@/components/LiquidGlass";
 import { IconLogout } from "@/components/Icons";
 import { MeMenu } from "@/components/MeMenu";
+import { Notifier } from "@/components/Notifier";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -34,6 +35,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </a>
             <Nav role={role} />
             <div className="side-foot">
+              {username && <div id="notif-slot" className="notif-slot" />}
               {username && (
                 <a href="/account" className="whoami" data-tip="Your account" aria-label={`Your account (${username})`}>
                   <span className="avatar" aria-hidden>{username.slice(0, 1).toUpperCase()}</span>
@@ -53,6 +55,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <main className="main">
             {actor && <ImpersonationBar actor={actor} username={username} role={role} />}
             {children}
+            {username && <Notifier />}
           </main>
         </div>
       </body>
