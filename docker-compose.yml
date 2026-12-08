@@ -1,0 +1,75 @@
+name: vigil
+
+# Host footprint is deliberately small:
+#   - only `web` publishes a port, bound to 127.0.0.1:${VIGIL_WEB_PORT} (picked free by deploy/server-setup.sh)
+#   - Postgres is NOT published; reachable only on the private vigil_net network
+#   - vigil_net uses a fixed subnet (${VIGIL_SUBNET}) chosen to avoid OpenVPN / existing docker ranges
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vigil
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: vigil
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vigil -d vigil"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: { context: ., dockerfile: apps/worker/Dockerfile }
+    image: vigil-worker:latest
+    command: ["npm", "-w", "@vigil/db", "run", "migrate"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://vigil:${POSTGRES_PASSWORD}@db:5432/vigil
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  worker:
+    image: vigil-worker:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://vigil:${POSTGRES_PASSWORD}@db:5432/vigil
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    image: vigil-web:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://vigil:${POSTGRES_PASSWORD}@db:5432/vigil
+    ports:
+      - "127.0.0.1:${VIGIL_WEB_PORT:-3100}:3000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Only used when ports 80/443 are taken on the host (e.g. OpenVPN Access Server).
+  # Enable with: docker compose --profile tunnel up -d
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CF_TUNNEL_TOKEN:-}
+    depends_on: [web]
+
+networks:
+  default:
+    name: vigil_net
+    ipam:
+      config:
+        - subnet: ${VIGIL_SUBNET:-10.231.0.0/24}
+
+volumes:
+  pgdata:

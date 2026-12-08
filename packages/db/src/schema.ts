@@ -1,0 +1,201 @@
+import {
+  pgTable, pgEnum, uuid, text, integer, boolean, timestamp, jsonb, bigserial, index, primaryKey, real, date,
+} from "drizzle-orm/pg-core";
+
+/** Lifecycle state of a monitor (drives alerting). */
+export const monitorStatus = pgEnum("monitor_status", ["unknown", "up", "pending", "down", "paused"]);
+
+/** Why a check looked the way it did (drives the Categories board). */
+export const checkCategory = pgEnum("check_category", [
+  "healthy",       // expected code, under slow threshold
+  "slow",          // expected code, over slow threshold
+  "client_error",  // 4xx not in expected list
+  "server_error",  // 5xx not in expected list
+  "cf_edge",       // Cloudflare 520-526/530: edge could not reach origin
+  "timeout",       // no response within timeout
+  "dns",           // name did not resolve
+  "connection",    // refused / reset / unreachable
+  "tls",           // handshake / certificate failure
+  "unexpected",    // anything else (e.g. 1xx, or 2xx not in expected list)
+]);
+
+export const monitors = pgTable("monitors", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  url: text("url").notNull(),
+  method: text("method").notNull().default("GET"),            // GET | HEAD
+  intervalSec: integer("interval_sec").notNull().default(30),
+  timeoutMs: integer("timeout_ms").notNull().default(10_000),
+  expectedCodes: text("expected_codes").notNull().default("200-399"), // e.g. "200-399,401"
+  slowMs: integer("slow_ms").notNull().default(2_000),
+  keyword: text("keyword"),                                    // optional: body must contain
+  tags: text("tags").array().notNull().default([]),
+  paused: boolean("paused").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const monitorState = pgTable("monitor_state", {
+  monitorId: uuid("monitor_id").primaryKey().references(() => monitors.id, { onDelete: "cascade" }),
+  status: monitorStatus("status").notNull().default("unknown"),
+  category: checkCategory("category"),
+  consecutiveFails: integer("consecutive_fails").notNull().default(0),
+  consecutiveOks: integer("consecutive_oks").notNull().default(0),
+  lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+  lastChangeAt: timestamp("last_change_at", { withTimezone: true }),
+  lastAlertAt: timestamp("last_alert_at", { withTimezone: true }),
+  lastStatusCode: integer("last_status_code"),
+  lastLatencyMs: integer("last_latency_ms"),
+  lastError: text("last_error"),
+  openIncidentId: uuid("open_incident_id"),
+});
+
+export const checks = pgTable("checks", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  monitorId: uuid("monitor_id").notNull().references(() => monitors.id, { onDelete: "cascade" }),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+  ok: boolean("ok").notNull(),
+  category: checkCategory("category").notNull(),
+  statusCode: integer("status_code"),
+  latencyMs: integer("latency_ms").notNull(),
+  finalUrl: text("final_url"),
+  error: text("error"),
+}, (t) => [index("checks_monitor_time_idx").on(t.monitorId, t.checkedAt)]);
+
+export const incidents = pgTable("incidents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  monitorId: uuid("monitor_id").notNull().references(() => monitors.id, { onDelete: "cascade" }),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  category: checkCategory("category").notNull(),
+  statusCode: integer("status_code"),
+  error: text("error"),
+  acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
+}, (t) => [index("incidents_monitor_idx").on(t.monitorId, t.startedAt)]);
+
+export const recipients = pgTable("recipients", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const recipientGroups = pgTable("recipient_groups", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+});
+
+export const groupMembers = pgTable("group_members", {
+  groupId: uuid("group_id").notNull().references(() => recipientGroups.id, { onDelete: "cascade" }),
+  recipientId: uuid("recipient_id").notNull().references(() => recipients.id, { onDelete: "cascade" }),
+}, (t) => [primaryKey({ columns: [t.groupId, t.recipientId] })]);
+
+/** Routing. A monitor with no rows here alerts every active recipient. */
+export const monitorGroups = pgTable("monitor_groups", {
+  monitorId: uuid("monitor_id").notNull().references(() => monitors.id, { onDelete: "cascade" }),
+  groupId: uuid("group_id").notNull().references(() => recipientGroups.id, { onDelete: "cascade" }),
+}, (t) => [primaryKey({ columns: [t.monitorId, t.groupId] })]);
+
+export const alertLog = pgTable("alert_log", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  channel: text("channel").notNull(),       // outlook | telegram
+  kind: text("kind").notNull(),             // down | recovered | reminder | upstream | test
+  subject: text("subject").notNull(),
+  targets: text("targets").array().notNull().default([]),
+  ok: boolean("ok").notNull(),
+  error: text("error"),
+  monitorId: uuid("monitor_id"),
+});
+
+/** Upstream providers: Cloudflare, Google Workspace, Google Cloud, Microsoft 365. */
+export const providers = pgTable("providers", {
+  id: text("id").primaryKey(),              // cloudflare | google-workspace | google-cloud | m365
+  name: text("name").notNull(),
+  kind: text("kind").notNull(),             // statuspage | google | m365-graph
+  url: text("url").notNull(),
+  enabled: boolean("enabled").notNull().default(true),
+});
+
+export const providerStatus = pgTable("provider_status", {
+  providerId: text("provider_id").primaryKey().references(() => providers.id, { onDelete: "cascade" }),
+  indicator: text("indicator").notNull().default("unknown"), // none | minor | major | critical | unknown
+  description: text("description"),
+  activeIncidents: jsonb("active_incidents").$type<UpstreamIncident[]>().notNull().default([]),
+  checkedAt: timestamp("checked_at", { withTimezone: true }),
+  changedAt: timestamp("changed_at", { withTimezone: true }),
+  error: text("error"),
+});
+
+export type UpstreamIncident = { title: string; impact: string; url?: string; startedAt?: string; component?: string };
+export type Monitor = typeof monitors.$inferSelect;
+export type MonitorState = typeof monitorState.$inferSelect;
+export type Check = typeof checks.$inferSelect;
+export type CheckCategory = (typeof checkCategory.enumValues)[number];
+export type MonitorStatus = (typeof monitorStatus.enumValues)[number];
+
+// ---------------------------------------------------------------- Security (CVE feed)
+
+export type CveReference = { url: string; source?: string; tags?: string[] };
+
+/** One row per CVE. Filled from NVD 2.0 (full record), CISA KEV (exploited-in-the-wild) and FIRST EPSS (exploit odds). */
+export const cves = pgTable("cves", {
+  id: text("id").primaryKey(),                                  // CVE-2026-12345
+  published: timestamp("published", { withTimezone: true }),
+  lastModified: timestamp("last_modified", { withTimezone: true }),
+  vulnStatus: text("vuln_status"),                              // Analyzed | Awaiting Analysis | ...
+  title: text("title"),                                         // KEV vulnerabilityName when known
+  description: text("description").notNull().default(""),
+  cvssScore: real("cvss_score"),
+  cvssSeverity: text("cvss_severity"),                          // CRITICAL | HIGH | MEDIUM | LOW | NONE
+  cvssVersion: text("cvss_version"),
+  cvssVector: text("cvss_vector"),
+  cwes: text("cwes").array().notNull().default([]),
+  affected: text("affected").array().notNull().default([]),     // "vendor product" pairs from CPE + KEV
+  references: jsonb("references").$type<CveReference[]>().notNull().default([]),
+  kev: boolean("kev").notNull().default(false),
+  kevAdded: date("kev_added", { mode: "string" }),
+  kevDue: date("kev_due", { mode: "string" }),
+  kevAction: text("kev_action"),
+  kevRansomware: text("kev_ransomware"),                        // Known | Unknown
+  epss: real("epss"),
+  epssPercentile: real("epss_percentile"),
+  epssUpdated: timestamp("epss_updated", { withTimezone: true }),
+  nvdFetched: boolean("nvd_fetched").notNull().default(false), // false = only KEV data so far
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  // Precomputed by refreshCveFlags() after every sync / watchlist change, so pages never run regexes per request.
+  search: text("search").notNull().default(""),                  // lowercase id + title + description + affected + cwes (trigram-indexed)
+  watchTerms: text("watch_terms").array().notNull().default([]), // watchlist terms this CVE matches
+  priority: boolean("priority").notNull().default(false),        // watched AND (KEV OR CVSS>=9 OR EPSS>=0.1)
+  sortDate: timestamp("sort_date", { withTimezone: true }),      // coalesce(published, kev_added)
+}, (t) => [
+  index("cves_published_idx").on(t.published),
+  index("cves_kev_idx").on(t.kev),
+  index("cves_epss_updated_idx").on(t.epssUpdated),
+  index("cves_sort_date_idx").on(t.sortDate),
+  index("cves_priority_idx").on(t.priority, t.sortDate),
+]);
+
+/** Words to watch (your stack). A CVE matches when a term appears as a word in its id / description / affected list. */
+export const cveWatchlist = pgTable("cve_watchlist", {
+  term: text("term").primaryKey(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Small key/value store for feed cursors and last-sync info. */
+export const feedState = pgTable("feed_state", {
+  key: text("key").primaryKey(),
+  value: text("value"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ---------------------------------------------------------------- Site intel ("Extras" on a monitor)
+
+export const siteIntel = pgTable("site_intel", {
+  monitorId: uuid("monitor_id").primaryKey().references(() => monitors.id, { onDelete: "cascade" }),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+  error: text("error"),
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type Cve = typeof cves.$inferSelect;

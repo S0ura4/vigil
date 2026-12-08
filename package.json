@@ -1,0 +1,22 @@
+{
+  "name": "vigil",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Self-hosted uptime, upstream-status and CVE watch with Outlook + Telegram alerts",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:web": "npm -w @vigil/web run dev",
+    "dev:worker": "npm -w @vigil/worker run dev",
+    "db:generate": "npm -w @vigil/db run generate",
+    "db:migrate": "npm -w @vigil/db run migrate",
+    "db:seed": "npm -w @vigil/db run seed",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm -w @vigil/worker run test"
+  }
+}
