@@ -53,7 +53,7 @@ export async function recipientsFor(db: Db, monitorId?: string): Promise<string[
 }
 
 async function microsoftDegraded(db: Db): Promise<boolean> {
-  const [row] = await db.select().from(providerStatus).where(eq(providerStatus.providerId, "m365"));
+  const [row] = await db.select().from(providerStatus).where(eq(providerStatus.providerId, "microsoft"));
   return !!row && ["major", "critical"].includes(row.indicator);
 }
 

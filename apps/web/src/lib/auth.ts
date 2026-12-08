@@ -43,6 +43,8 @@ export function allowed(role: UserRole, method: string, pathname: string): boole
   const isUsers = pathname === "/users" || pathname.startsWith("/users/") || pathname.startsWith("/api/users");
   if (isUsers) return role === "admin";
   if (pathname.startsWith("/api/account/") || pathname === "/api/auth/logout") return true;
+  // Personal layout (pins / order) is allowed for every role, viewers included.
+  if (pathname === "/api/prefs/pins") return true;
   // The CVE watchlist is shared by everyone, so only admins change it.
   if (pathname.startsWith("/api/cve/watchlist") && method !== "GET" && method !== "HEAD") return role === "admin";
   const reading = method === "GET" || method === "HEAD";

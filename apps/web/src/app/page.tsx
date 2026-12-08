@@ -6,6 +6,8 @@ import { CATEGORIES, ago, categoryLabel, categoryTone, duration, host, pct } fro
 import { Sparkline, UptimeBar } from "@/components/viz";
 import { AddMonitors } from "@/components/AddMonitors";
 import { AutoRefresh } from "@/components/AutoRefresh";
+import { SortableGrid } from "@/components/SortableGrid";
+import { getSql } from "@vigil/db";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +17,10 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const { cat, tag } = await searchParams;
   const me = await currentUser(await headers());
   if (!me) return null;
-  const [all, open, ups] = await Promise.all([listMonitors(me), openIncidents(me), upstream()]);
+  const [all, open, ups, pins] = await Promise.all([
+    listMonitors(me), openIncidents(me), upstream(),
+    getSql()<Array<{ monitor_id: string }>>`SELECT monitor_id FROM monitor_pins WHERE user_id = ${me.id} ORDER BY position`,
+  ]);
 
   const active = all.filter((m) => !m.paused);
   const down = active.filter((m) => m.state?.status === "down");
@@ -111,11 +116,13 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           <p>Press <span className="kbd">N</span> or use “Add domains” to paste a list.</p>
         </div>
       ) : (
-        <div className="grid">
-          {shown.map((m) => {
+        <SortableGrid
+          dragEnabled={!cat && !tag}
+          initialPinned={pins.map((p) => p.monitor_id)}
+          cards={shown.map((m) => {
             const status = m.paused ? "paused" : m.state?.status ?? "unknown";
             const tone = categoryTone(m.state?.category);
-            return (
+            return { id: m.id, name: m.name, node: (
               <Link key={m.id} href={`/monitors/${m.id}`} className={`card mon ${status === "down" ? "down" : ""}`}>
                 <div className="mon-top">
                   <span className={`dot ${status}`} />
@@ -141,9 +148,9 @@ export default async function Overview({ searchParams }: { searchParams: Promise
                   <Sparkline values={m.buckets.map((b) => b.lat)} />
                 </div>
               </Link>
-            );
+            ) };
           })}
-        </div>
+        />
       )}
       </div>
     </div>

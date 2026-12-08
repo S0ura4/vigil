@@ -121,9 +121,9 @@ export const alertLog = pgTable("alert_log", {
 
 /** Upstream providers: Cloudflare, Google Workspace, Google Cloud, Microsoft 365. */
 export const providers = pgTable("providers", {
-  id: text("id").primaryKey(),              // cloudflare | google-workspace | google-cloud | m365
+  id: text("id").primaryKey(),              // cloudflare | google-workspace | google-cloud | digitalocean | microsoft
   name: text("name").notNull(),
-  kind: text("kind").notNull(),             // statuspage | google | m365-graph
+  kind: text("kind").notNull(),             // statuspage | google | ms-public
   url: text("url").notNull(),
   enabled: boolean("enabled").notNull().default(true),
 });
@@ -280,3 +280,10 @@ export const emailTests = pgTable("email_tests", {
   info: text("info"),
   sentAt: timestamp("sent_at", { withTimezone: true }),
 }, (t) => [index("email_tests_status_idx").on(t.status, t.createdAt)]);
+
+/** Per-user Overview layout: pinned sites, in the order the user dragged them. */
+export const monitorPins = pgTable("monitor_pins", {
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  monitorId: uuid("monitor_id").notNull().references(() => monitors.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+}, (t) => [primaryKey({ columns: [t.userId, t.monitorId] })]);

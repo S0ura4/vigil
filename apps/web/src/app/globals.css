@@ -760,3 +760,28 @@ body { color: var(--text); line-height: 1.55; letter-spacing: 0.005em; }
 .pill.kind-down { color: #f3a3a3; } .pill.kind-recovered { color: #8fd6a8; } .pill.kind-reminder { color: #e8c07a; } .pill.kind-test { color: #b9c3d0; }
 @media (max-width: 1000px) { .mail-test { grid-template-columns: minmax(0, 1fr); } .mail-frame, .mail-text { height: 620px; } }
 .disclosure > summary:has(.hstrip.compact)::after { margin-left: 14px; }
+
+/* ===== v0.10 pin + drag on Overview ===== */
+.sortable { display: grid; gap: var(--gap); }
+.sort-head { display: flex; align-items: baseline; gap: 10px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); margin-top: 2px; }
+.sort-head .dim { font-weight: 400; text-transform: none; letter-spacing: 0; }
+.sort-zone { min-height: 20px; }
+.pinned-zone { padding: 8px; margin: -8px; border-radius: 22px; transition: background .2s, box-shadow .2s; }
+.sortable.dragging .pinned-zone { background: rgba(63,168,107,.06); box-shadow: inset 0 0 0 1px rgba(63,168,107,.28); }
+.sort-drop { grid-column: 1 / -1; display: grid; place-items: center; height: 120px; border: 1px dashed rgba(255,255,255,.18); border-radius: 18px; color: var(--text-3); font-size: 13px; }
+.sort-item { position: relative; min-width: 0; }
+.sort-item > .card { height: 100%; }
+.sort-item.placeholder > .card { opacity: .28; outline: 1px dashed rgba(255,255,255,.3); outline-offset: -1px; }
+.sort-item.pinned > .card { box-shadow: inset 0 0 0 1px rgba(63,168,107,.22), var(--glass-hi); }
+.sort-tools { position: absolute; top: -9px; right: 14px; display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: rgba(22,26,33,.96); border: 1px solid var(--glass-line); box-shadow: 0 6px 18px rgba(0,0,0,.35); opacity: 0; transform: translateY(3px); transition: opacity .15s, transform .15s; z-index: 2; }
+.sort-item:hover .sort-tools, .sort-item:focus-within .sort-tools, .sort-item.pinned .sort-tools { opacity: 1; transform: none; }
+.sort-item.pinned:not(:hover):not(:focus-within) .sort-grip { display: none; }
+.sort-tools button { display: grid; place-items: center; width: 28px; height: 24px; border: 0; border-radius: 8px; background: none; color: var(--text-3); cursor: pointer; padding: 0; }
+.sort-tools button:hover, .sort-tools button:focus-visible { color: var(--text); background: rgba(255,255,255,.08); }
+.sort-pin.on { color: #6fd39b; }
+.sort-grip { cursor: grab; touch-action: none; }
+.sortable.dragging, .sortable.dragging * { cursor: grabbing !important; user-select: none; }
+.sort-ghost { transform: rotate(1.2deg) scale(1.02); box-shadow: 0 24px 60px rgba(0,0,0,.55) !important; opacity: .96; transition: transform .12s; }
+.sort-ghost .sort-tools { opacity: 1; }
+@media (hover: none) { .sort-tools { opacity: 1; transform: none; } .sort-tools button { width: 34px; height: 30px; } }
+@media (prefers-reduced-motion: reduce) { .sort-ghost { transform: none; } }

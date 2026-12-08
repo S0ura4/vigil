@@ -1,7 +1,6 @@
 import { eq } from "drizzle-orm";
 import { providers, providerStatus, type Db, type UpstreamIncident } from "@vigil/db";
-import { config, graphEnabled, log } from "./config";
-import { graphGet } from "./notify/graph";
+import { config, log } from "./config";
 import { dispatch } from "./notify/dispatch";
 import { COLORS, emailHtml } from "./notify/templates";
 
@@ -39,25 +38,46 @@ export function parseGoogle(arr: any[]): UpstreamSnapshot {
   return { indicator: worst, description: incidents.length ? `${incidents.length} active incident(s)` : "All systems operational", incidents };
 }
 
-/** Microsoft Graph serviceAnnouncement/healthOverviews. */
-export function parseM365(j: any, watch = ["Exchange Online", "Microsoft 365 suite", "Microsoft Entra"]): UpstreamSnapshot {
-  const rows: any[] = (j?.value ?? []).filter((s: any) => watch.some((w) => String(s.service).includes(w)));
-  const bad = rows.filter((s) => s.status !== "serviceOperational" && s.status !== "serviceRestored");
-  const incidents: UpstreamIncident[] = bad.map((s) => ({
-    title: `${s.service}: ${s.status}`,
-    impact: /interruption|outage/i.test(s.status) ? "major" : "minor",
-    component: s.service,
-  }));
+const MS_OK = /^(operational|available|service restored|post-incident report published|false positive|resolved)$/i;
+const plain = (s: unknown) => String(s ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * Microsoft public status (status.cloud.microsoft, no auth):
+ *   consumer: [{ ServiceDisplayName, Status, Title, LastUpdatedTime }] for Teams, Outlook.com, OneDrive, Copilot...
+ *   mac: { Status: "Available" | ..., Title, Message }: Microsoft's banner for tenant-wide Microsoft 365 outages.
+ */
+export function parseMicrosoftPublic(consumer: any[], mac: any): UpstreamSnapshot {
+  const incidents: UpstreamIncident[] = [];
+  const macStatus = plain(mac?.Status);
+  if (macStatus && !MS_OK.test(macStatus)) {
+    incidents.push({ title: plain(mac?.Title) || `Microsoft 365: ${macStatus}`, impact: "major", component: "Microsoft 365 (business)", startedAt: mac?.AuthoredDateTime, url: "https://status.cloud.microsoft" });
+  }
+  for (const s of Array.isArray(consumer) ? consumer : []) {
+    const st = plain(s?.Status);
+    if (!st || MS_OK.test(st)) continue;
+    incidents.push({
+      title: plain(s.Title) || `${s.ServiceDisplayName}: ${st}`,
+      impact: /interruption|outage/i.test(st) ? "major" : "minor",
+      component: `${s.ServiceDisplayName} · ${st}`,
+      startedAt: s.LastUpdatedTime,
+      url: "https://status.cloud.microsoft",
+    });
+  }
   const worst = incidents.reduce<Indicator>((w, i) => (RANK[i.impact as Indicator] > RANK[w] ? (i.impact as Indicator) : w), "none");
-  return { indicator: worst, description: bad.length ? "Degraded" : "Operational", incidents };
+  return { indicator: worst, description: incidents.length ? `${incidents.length} active issue(s)` : "Teams, Outlook and Microsoft 365 operational", incidents };
 }
 
 // ---------- poller ----------
 
 async function fetchSnapshot(kind: string, url: string): Promise<UpstreamSnapshot | null> {
-  if (kind === "m365-graph") {
-    if (!graphEnabled() || !config.graph.serviceHealth) return null; // needs ServiceHealth.Read.All
-    return parseM365(await graphGet(url));
+  const get = async (u: string) => {
+    const r = await fetch(u, { signal: AbortSignal.timeout(15_000), headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error(`HTTP ${r.status} from ${u}`);
+    return r.json();
+  };
+  if (kind === "ms-public") {
+    const [consumer, mac] = await Promise.all([get(`${url}/m365Consumer`), get(`${url}/mac`)]);
+    return parseMicrosoftPublic(consumer as any[], mac);
   }
   const res = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: { accept: "application/json" } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -115,6 +135,6 @@ async function alertUpstream(db: Db, id: string, name: string, prev: Indicator, 
     html: emailHtml({ accent: recovered ? COLORS.recovered : COLORS.upstream, badge, title: subject.replace(/^\[[^\]]+\]\s*/, ""), rows, link: `${config.publicBaseUrl}/upstream` }),
     telegramText: `<b>${badge}</b>\n${name}\n${snap.incidents.map((i) => `• ${i.title}`).join("\n") || snap.description}`,
     // If Microsoft is the one degraded, Outlook mail may not arrive: always mirror to Telegram.
-    alsoTelegram: id === "m365",
+    alsoTelegram: id === "microsoft",
   });
 }

@@ -43,7 +43,7 @@ export default async function UpstreamPage() {
                   ))}
                 </ul>
               ) : (
-                <div style={{ color: "var(--text-2)" }}>{s?.description || (p.id === "m365" ? "Needs Graph + ServiceHealth.Read.All (M365_SERVICE_HEALTH=true)" : "Waiting for first poll")}</div>
+                <div style={{ color: "var(--text-2)" }}>{s?.description || "Waiting for first poll"}</div>
               )}
               <div style={{ marginTop: 14, fontSize: 12, color: "var(--text-3)", display: "flex", gap: 12 }}>
                 <span>checked {ago(s?.checkedAt)}</span>
