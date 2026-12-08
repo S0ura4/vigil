@@ -16,14 +16,14 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 // ---------------------------------------------------------------- the backdrop (shared by page + shader)
 
 const BLOBS = [
-  { x: 0.12, y: 0.18, r: 0.55, c: [34, 197, 94, 0.22] },   // green (Vigil "up")
-  { x: 0.88, y: 0.12, r: 0.5, c: [139, 92, 246, 0.24] },   // violet
-  { x: 0.7, y: 0.85, r: 0.6, c: [14, 165, 233, 0.2] },     // sky
-  { x: 0.2, y: 0.9, r: 0.45, c: [236, 72, 153, 0.12] },    // pink
+  // Low-alpha, desaturated glows over a #12151b base: enough depth for the glass to refract, no glare.
+  { x: 0.1, y: 0.15, r: 0.6, c: [92, 201, 138, 0.10] },
+  { x: 0.9, y: 0.1, r: 0.55, c: [176, 158, 240, 0.11] },
+  { x: 0.75, y: 0.9, r: 0.65, c: [124, 196, 232, 0.09] },
 ] as const;
 
 export function paintBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  ctx.fillStyle = "#07090c";
+  ctx.fillStyle = "#12151b";
   ctx.fillRect(0, 0, w, h);
   const m = Math.max(w, h);
   for (const b of BLOBS) {
@@ -34,7 +34,7 @@ export function paintBackdrop(ctx: CanvasRenderingContext2D, w: number, h: numbe
     ctx.fillRect(0, 0, w, h);
   }
   // faint grid so the refraction has detail to bend
-  ctx.strokeStyle = "rgba(255,255,255,0.035)";
+  ctx.strokeStyle = "rgba(217,222,230,0.025)";
   ctx.lineWidth = 1;
   const step = 48;
   ctx.beginPath();

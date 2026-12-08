@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#07090c", viewportFit: "cover" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#12151b", colorScheme: "dark", viewportFit: "cover" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const h = await headers();
@@ -20,8 +20,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const username = h.get(H_NAME) ?? "";
   const actor = h.get(H_ACTOR);
   return (
-    <html lang="en">
-      <body>
+    <html lang="en" style={{ backgroundColor: "#12151b", colorScheme: "dark" }}>
+      <body style={{ color: "#d9dee6" }}>
         <GlassBackdrop />
         <div className="shell">
           <LiquidGlass as="aside" className="side" radius={22}>

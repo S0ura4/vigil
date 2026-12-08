@@ -3,7 +3,7 @@ import { IMP_COOKIE, SESSION_COOKIE, verifyImpersonation, verifySession } from "
 import { allowed, loadUser, H_ACTOR, H_NAME, H_ROLE, H_USER } from "@/lib/auth";
 
 /** Session gate: everything except /login and the login endpoint needs a valid session for an active user. */
-const PUBLIC = ["/login", "/api/auth/login"];
+const PUBLIC = ["/login", "/api/auth/login", "/signup", "/api/auth/signup"];
 
 export async function proxy(req: NextRequest) {
   if (!process.env.SESSION_SECRET) {

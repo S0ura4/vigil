@@ -271,7 +271,7 @@ button.chip.on { background: var(--text); }
   --bg-elev: rgba(255, 255, 255, 0.045);
   --bg-hover: rgba(255, 255, 255, 0.07);
 }
-html { background: #07090c; color-scheme: dark; }
+html { background: #12151b; color-scheme: dark; }
 body { background: transparent; }
 body { min-height: 100dvh; }
 .glass-backdrop { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; }
@@ -413,3 +413,76 @@ img, svg, canvas { max-width: 100%; }
 .main, .sec-layout > *, .split > * { min-width: 0; }
 .tabs { gap: 8px; }
 @media (max-width: 900px) { .sec-layout, .split { grid-template-columns: minmax(0, 1fr); } .tabs { margin-left: -2px; margin-right: -2px; } }
+
+/* =====================================================================================
+   v0.5 Comfortable dark palette (eye-strain fix)
+   - No pure black / near-white: base #12151b (Material-style #121212 with a cool tint), text #d9dee6.
+     Primary text APCA Lc ~ -85 (inside the 75-90 body band, under the -90 dark-mode halation cap);
+     the old #e6e9ee on #07090c was Lc -93 / 16.4:1.
+   - Three text tiers ~ 87 / 60 / 45% emphasis; every tier >= 4.5:1 WCAG on every surface
+     (old tertiary #5f6875 was 3.5:1, failing AA). CVE descriptions use --text-body (Lc ~ 75).
+   - Accents are desaturated "200-tone" versions so red/green do not vibrate on dark.
+   - Surfaces get lighter with elevation instead of relying on heavy shadows.
+   ===================================================================================== */
+:root {
+  --bg: #12151b;
+  --bg-elev: #181c23;
+  --bg-hover: #1f242c;
+  --text: #d9dee6;
+  --text-body: #c8ced8;
+  --text-2: #a4adba;
+  --text-3: #848e9c;
+  --ok: #5cc98a;   --ok-dim: #24543a;
+  --warn: #e3b25c; --warn-dim: #5c4620;
+  --bad: #ef8080;  --bad-dim: #6a2c2c;
+  --info: #b09ef0; --info-dim: #43386e;
+  --muted: #2b313b;
+  --line: rgba(217, 222, 230, 0.08);
+  --line-strong: rgba(217, 222, 230, 0.14);
+  --glass-fill: rgba(30, 35, 43, 0.62);
+  --glass-fill-hover: rgba(38, 44, 54, 0.72);
+  --glass-fill-strong: rgba(24, 28, 35, 0.82);
+  --glass-line: rgba(217, 222, 230, 0.08);
+  --glass-line-strong: rgba(217, 222, 230, 0.15);
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --glass-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+html { background: #12151b; color: var(--text); }
+body { color: var(--text); line-height: 1.55; letter-spacing: 0.005em; }
+.cve-desc, .clamp2.cve-desc { color: var(--text-body); }
+.cve-title, .mon-name { color: var(--text); }
+.head p, .field label, .section h2 { color: var(--text-2); }
+.table th, .kpi .label, .dim, .side-foot { color: var(--text-3); }
+
+/* Bright fills were the other glare source: soften the selected states. */
+.chip.on, button.chip.on { background: #cfd5de; color: #12151b; }
+.btn.primary { background: linear-gradient(180deg, #dfe4eb, #c4cbd5); color: #12151b; box-shadow: 0 4px 14px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.5); }
+.btn.primary:hover { background: #e3e8ee; }
+.tab.on, button.tab.on { border-bottom-color: var(--ok); }
+.nav a.active { box-shadow: inset 2px 0 0 var(--ok), inset 0 1px 0 rgba(255,255,255,.06); }
+
+.pill.ok { color: var(--ok); border-color: var(--ok-dim); background: rgba(92, 201, 138, .08); }
+.pill.warn { color: var(--warn); border-color: var(--warn-dim); background: rgba(227, 178, 92, .08); }
+.pill.bad { color: var(--bad); border-color: var(--bad-dim); background: rgba(239, 128, 128, .08); }
+.pill.info { color: var(--info); border-color: var(--info-dim); background: rgba(176, 158, 240, .08); }
+.pill.role-editor { color: var(--info); border-color: var(--info-dim); }
+.cve-row.hot { border-left-color: var(--bad); }
+.dot.up { box-shadow: 0 0 0 3px rgba(92, 201, 138, .14); }
+.dot.down { box-shadow: 0 0 0 3px rgba(239, 128, 128, .18); }
+.login-error { background: rgba(106, 44, 44, .5); color: #f6caca; border-color: var(--bad-dim); }
+.note { background: rgba(36, 84, 58, .35); color: #c4ecd3; }
+.imp-bar { background: rgba(106, 44, 44, .82); color: #f6d4d4; }
+.input, .textarea, .select { background: rgba(10, 12, 16, 0.35); color: var(--text); }
+.input::placeholder, .textarea::placeholder { color: var(--text-3); opacity: 1; }
+::selection { background: rgba(176, 158, 240, .35); color: #fff; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Instant loading state (app/loading.tsx) */
+.page-loading { padding-top: 4px; }
+.skel-line, .skel-card { background: linear-gradient(90deg, #181c23 0%, #1f242c 50%, #181c23 100%); background-size: 200% 100%; animation: skel 1.2s ease-in-out infinite; border-radius: 8px; }
+.skel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 12px; margin-top: 24px; }
+.skel-card { height: 96px; border: 1px solid var(--glass-line); }
+.cve-row.skel { background: linear-gradient(90deg, #181c23 0%, #1f242c 50%, #181c23 100%); background-size: 200% 100%; }
+.login-alt { margin: 2px 0 0; text-align: center; font-size: 13px; color: var(--text-2); }
+.login-alt a { color: var(--text); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.login-alt a:hover { text-decoration-color: var(--text); }

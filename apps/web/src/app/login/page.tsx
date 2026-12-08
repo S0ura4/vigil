@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { LiquidGlass } from "@/components/LiquidGlass";
 
 export const metadata: Metadata = { title: "Sign in · Vigil" };
@@ -6,11 +7,11 @@ export const metadata: Metadata = { title: "Sign in · Vigil" };
 const ERRORS: Record<string, string> = {
   invalid: "Wrong username or password.",
   locked: "Too many failed attempts. Try again in 15 minutes.",
-  disabled: "This account is disabled. Ask an admin to re-enable it.",
+  disabled: "This account is awaiting approval or has been disabled. Ask an admin.",
 };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
-  const { next = "/", error } = await searchParams;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string; notice?: string }> }) {
+  const { next = "/", error, notice } = await searchParams;
   return (
     <div className="login-wrap">
       <LiquidGlass className="login-card" radius={24}>
@@ -21,6 +22,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </div>
         <p className="login-sub">Sign in to continue</p>
         {error && ERRORS[error] && <div className="login-error">{ERRORS[error]}</div>}
+        {notice === "pending" && <div className="note">Account created. An admin needs to approve it before you can sign in.</div>}
         <input type="hidden" name="next" value={next} />
         <div className="field">
           <label htmlFor="username">Username</label>
@@ -31,6 +33,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <input className="input" id="password" name="password" type="password" autoComplete="current-password" required />
         </div>
         <button className="btn primary login-btn" type="submit">Sign in</button>
+        <p className="login-alt">New here? <Link href="/signup">Create an account</Link></p>
       </form>
       </LiquidGlass>
     </div>

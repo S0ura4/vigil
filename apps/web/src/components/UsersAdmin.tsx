@@ -71,14 +71,14 @@ export function UsersAdmin({ users, meId }: { users: UserRow[]; meId: string }) 
                       {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
                     </select>
                   </td>
-                  <td>{u.disabled ? <span className="pill">disabled</span> : <span className="pill ok">active</span>}</td>
+                  <td>{u.disabled && !u.lastLoginAt ? <span className="pill warn">awaiting approval</span> : u.disabled ? <span className="pill">disabled</span> : <span className="pill ok">active</span>}</td>
                   <td className="dim mono" style={{ fontSize: 12 }}>{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString("en-GB") : "never"}</td>
                   <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                     {!me && u.role !== "admin" && !u.disabled && <><ViewAsButton userId={u.id} username={u.username} />{" "}</>}
                     <button className="btn tiny" disabled={busy} onClick={() => resetPw(u)}>Reset password</button>{" "}
                     {!me && <button className="btn tiny" disabled={busy}
                       onClick={() => run(() => call(`/api/users/${u.id}`, "PATCH", { disabled: !u.disabled }), `${u.username} ${u.disabled ? "enabled" : "disabled"}.`)}>
-                      {u.disabled ? "Enable" : "Disable"}</button>}{" "}
+                      {u.disabled ? (u.lastLoginAt ? "Enable" : "Approve") : "Disable"}</button>}{" "}
                     {!me && <button className="btn tiny danger" disabled={busy}
                       onClick={() => confirm(`Delete ${u.username}? This can't be undone.`) && run(() => call(`/api/users/${u.id}`, "DELETE"), `Deleted ${u.username}.`)}>
                       Delete</button>}
