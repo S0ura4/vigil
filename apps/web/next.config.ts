@@ -17,6 +17,8 @@ const config: NextConfig = {
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },
+      // The Alerts page shows the email preview in an iframe: allow framing by Vigil itself only.
+      { source: "/api/alerts/preview", headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }] },
     ];
   },
 };

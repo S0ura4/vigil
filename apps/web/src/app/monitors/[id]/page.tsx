@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { monitorDetail } from "@/lib/queries";
-import { ago, categoryLabel, categoryTone, duration, pct } from "@/lib/format";
+import { ago, categoryLabel, duration, pct } from "@/lib/format";
 import { LatencyChart } from "@/components/viz";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { MonitorActions } from "@/components/MonitorActions";
@@ -14,6 +14,9 @@ import { headers } from "next/headers";
 import { currentUser } from "@/lib/auth";
 import { monitorAccess } from "@/lib/access";
 import { SharePanel } from "@/components/SharePanel";
+import { CheckTimeline, HourStrip } from "@/components/CheckTimeline";
+import { explain } from "@vigil/db/explain";
+import type { CheckDetail } from "@vigil/db/explain";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +31,6 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
   const [intel] = await db().select().from(siteIntel).where(eq(siteIntel.monitorId, m.id));
 
   const status = m.paused ? "paused" : m.state?.status ?? "unknown";
-  const totalCodes = m.codes.reduce((a, c) => a + c.n, 0) || 1;
 
   return (
     <>
@@ -56,7 +58,8 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
       {status === "down" && m.state?.lastError && (
         <div className="card section" style={{ borderColor: "rgba(239,107,107,.35)" }}>
           <h2>Why it is down</h2>
-          <code className="mono" style={{ fontSize: 12, color: "var(--bad)", wordBreak: "break-all" }}>{categoryLabel(m.state.category)}{m.state.lastStatusCode ? ` (${m.state.lastStatusCode})` : ""} · {m.state.lastError}</code>
+          <p style={{ margin: "0 0 8px" }}>{explain({ category: m.state.category ?? "connection", statusCode: m.state.lastStatusCode, error: m.state.lastError, detail: m.state.lastDetail as CheckDetail | null }, m.timeoutMs)}</p>
+          <code className="mono" style={{ fontSize: 12, color: "var(--bad)", wordBreak: "break-all" }}>{m.state.lastError}</code>
         </div>
       )}
 
@@ -68,46 +71,16 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
       {/* Detail on demand: closed by default so the page reads at a glance. */}
       <div className="disclosures">
         <details className="card disclosure">
-          <summary><span className="disc-title">Recent checks</span><span className="disc-meta">last {m.recent.length} checks · response codes</span></summary>
-          <div className="disclosure-body split">
-            <div>
-              <h3 className="disc-h">Responses · 24h</h3>
-              <div className="codes">
-                {m.codes.map((c) => {
-                  const n = Number(c.code);
-                  const color = !Number.isNaN(n) && n < 400 ? "var(--ok)" : !Number.isNaN(n) && n < 500 ? "var(--warn)" : "var(--bad)";
-                  return (
-                    <div className="row" key={c.code}>
-                      <span className="mono">{Number.isNaN(n) ? categoryLabel(c.code) : c.code}</span>
-                      <div className="track"><div className="fill" style={{ width: `${(c.n / totalCodes) * 100}%`, background: color }} /></div>
-                      <span className="mono" style={{ textAlign: "right", color: "var(--text-2)" }}>{c.n}</span>
-                    </div>
-                  );
-                })}
-                {m.codes.length === 0 && <span style={{ color: "var(--text-3)" }}>No checks yet.</span>}
-              </div>
-              {m.state?.lastError && status !== "down" && (
-                <>
-                  <h3 className="disc-h" style={{ marginTop: 18 }}>Last error</h3>
-                  <code className="mono" style={{ fontSize: 12, color: "var(--bad)", wordBreak: "break-all" }}>{m.state.lastError}</code>
-                </>
-              )}
-            </div>
-            <div className="table-wrap">
-              <table className="table compact">
-                <thead><tr><th>Time</th><th>Result</th><th>Code</th><th style={{ textAlign: "right" }}>ms</th></tr></thead>
-                <tbody>
-                  {m.recent.map((c) => (
-                    <tr key={c.id}>
-                      <td className="mono" style={{ color: "var(--text-2)" }}>{new Date(c.checkedAt).toLocaleTimeString("en-GB")}</td>
-                      <td><span className={`pill ${categoryTone(c.category)}`}>{categoryLabel(c.category)}</span></td>
-                      <td className="mono">{c.statusCode ?? "—"}</td>
-                      <td className="mono" style={{ textAlign: "right" }}>{c.latencyMs}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          <summary>
+            <span className="disc-title">Recent checks</span>
+            <span className="disc-meta">{m.state?.lastCheckedAt ? `last ${m.state.lastStatusCode ?? m.state.category} · ${m.state.lastLatencyMs} ms · ${ago(m.state.lastCheckedAt)}` : "no checks yet"}</span>
+            <HourStrip hours={m.hours} compact />
+          </summary>
+          <div className="disclosure-body">
+            {m.state?.lastError && status !== "down" && (
+              <p className="dim" style={{ fontSize: 13, margin: "0 0 14px" }}>Last error: <span className="mono" style={{ color: "var(--bad)" }}>{m.state.lastError}</span></p>
+            )}
+            <CheckTimeline hours={m.hours} runs={m.runs} days={m.days} uptime={m.uptime} codes={m.codes} />
           </div>
         </details>
 

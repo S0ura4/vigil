@@ -36,6 +36,13 @@
       "when": 1796724577322,
       "tag": "0004_amused_microbe",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796728860876,
+      "tag": "0005_tired_killmonger",
+      "breakpoints": true
     }
   ]
 }

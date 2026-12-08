@@ -89,12 +89,46 @@ export async function monitorDetail(id: string) {
     GROUP BY 1 ORDER BY 1
   `)) as unknown as Array<{ t: string; p50: number; p95: number; total: number; oks: number }>;
 
+  // 24h from raw checks; longer windows from the daily rollups (raw is only kept ~48h).
   const uptime = (await db().execute(sql`
     SELECT
-      (100.0 * count(*) FILTER (WHERE ok AND checked_at > now() - interval '24 hours') / NULLIF(count(*) FILTER (WHERE checked_at > now() - interval '24 hours'), 0))::float AS d1,
-      (100.0 * count(*) FILTER (WHERE ok) / NULLIF(count(*), 0))::float AS d7
-    FROM checks WHERE monitor_id = ${id} AND checked_at > now() - interval '7 days'
-  `)) as unknown as Array<{ d1: number | null; d7: number | null }>;
+      (SELECT (100.0 * count(*) FILTER (WHERE ok) / NULLIF(count(*), 0))::float FROM checks WHERE monitor_id = ${id} AND checked_at > now() - interval '24 hours') AS d1,
+      (SELECT (100.0 * sum(oks) / NULLIF(sum(total), 0))::float FROM check_daily WHERE monitor_id = ${id} AND day > (now() AT TIME ZONE 'UTC')::date - 7) AS d7,
+      (SELECT (100.0 * sum(oks) / NULLIF(sum(total), 0))::float FROM check_daily WHERE monitor_id = ${id} AND day > (now() AT TIME ZONE 'UTC')::date - 30) AS d30,
+      (SELECT (100.0 * sum(oks) / NULLIF(sum(total), 0))::float FROM check_daily WHERE monitor_id = ${id} AND day > (now() AT TIME ZONE 'UTC')::date - 90) AS d90
+  `)) as unknown as Array<{ d1: number | null; d7: number | null; d30: number | null; d90: number | null }>;
+
+  // Hour-by-hour for the last 24h (0 = the current hour).
+  const hours = (await db().execute(sql`
+    SELECT floor(extract(epoch FROM (now() - checked_at)) / 3600)::int AS h, count(*)::int AS total,
+           (count(*) FILTER (WHERE ok))::int AS oks, (count(*) FILTER (WHERE category = 'slow'))::int AS slow,
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms)::int AS p50,
+           (array_agg(coalesce(status_code::text, category::text) ORDER BY checked_at DESC) FILTER (WHERE NOT ok))[1] AS fail
+    FROM checks WHERE monitor_id = ${id} AND checked_at > now() - interval '24 hours'
+    GROUP BY 1
+  `)) as unknown as Array<{ h: number; total: number; oks: number; slow: number; p50: number; fail: string | null }>;
+
+  // Consecutive identical results collapsed into runs ("gaps and islands"): 2,800 rows -> a handful of lines.
+  const runs = (await db().execute(sql`
+    WITH c AS (
+      SELECT checked_at, ok, category, status_code, latency_ms, error,
+             CASE WHEN ok THEN 'ok' ELSE category::text || ':' || coalesce(status_code::text, '') END AS k
+      FROM checks WHERE monitor_id = ${id} AND checked_at > now() - interval '24 hours'
+    ), g AS (
+      SELECT *, row_number() OVER (ORDER BY checked_at) - row_number() OVER (PARTITION BY k ORDER BY checked_at) AS grp FROM c
+    )
+    SELECT bool_and(ok) AS ok, (array_agg(category ORDER BY checked_at DESC))[1] AS category,
+           (array_agg(status_code ORDER BY checked_at DESC))[1] AS status_code,
+           min(checked_at) AS from_at, max(checked_at) AS to_at, count(*)::int AS n,
+           avg(latency_ms)::int AS avg_ms, max(latency_ms)::int AS max_ms, (count(*) FILTER (WHERE category = 'slow'))::int AS slow,
+           (array_agg(error ORDER BY checked_at DESC) FILTER (WHERE error IS NOT NULL))[1] AS error
+    FROM g GROUP BY k, grp ORDER BY max(checked_at) DESC LIMIT 30
+  `)) as unknown as Array<{ ok: boolean; category: string; status_code: number | null; from_at: string; to_at: string; n: number; avg_ms: number; max_ms: number; slow: number; error: string | null }>;
+
+  const days = (await db().execute(sql`
+    SELECT day::text AS day, total, oks, p50_ms, errors FROM check_daily
+    WHERE monitor_id = ${id} AND day > (now() AT TIME ZONE 'UTC')::date - 90 ORDER BY day
+  `)) as unknown as Array<{ day: string; total: number; oks: number; p50_ms: number | null; errors: Array<{ error: string; n: number }> }>;
 
   const codes = (await db().execute(sql`
     SELECT coalesce(status_code::text, category::text) AS code, count(*)::int AS n
@@ -102,10 +136,9 @@ export async function monitorDetail(id: string) {
     GROUP BY 1 ORDER BY 2 DESC LIMIT 8
   `)) as unknown as Array<{ code: string; n: number }>;
 
-  const recent = await db().select().from(checks).where(eq(checks.monitorId, id)).orderBy(desc(checks.checkedAt)).limit(40);
   const incs = await db().select().from(incidents).where(eq(incidents.monitorId, id)).orderBy(desc(incidents.startedAt)).limit(20);
 
-  return { ...row.m, state: row.s, series, uptime: uptime[0] ?? { d1: null, d7: null }, codes, recent, incidents: incs };
+  return { ...row.m, state: row.s, series, uptime: uptime[0] ?? { d1: null, d7: null, d30: null, d90: null }, codes, hours, runs, days, incidents: incs };
 }
 
 /** Your own alert recipients (alerts for your sites go to this list). */

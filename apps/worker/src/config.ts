@@ -12,7 +12,11 @@ export const config = {
   recoverThreshold: num("RECOVER_THRESHOLD", 2),
   reminderMinutes: num("REMINDER_MINUTES", 30),
   upstreamPollSeconds: num("UPSTREAM_POLL_SECONDS", 90),
-  rawRetentionDays: num("RAW_RETENTION_DAYS", 7),
+  // Raw checks are rolled up into one row per site per day, then deleted. 48h keeps "last 24h" views complete.
+  rawRetentionHours: num("RAW_RETENTION_HOURS", 48),
+  historyDays: num("HISTORY_RETENTION_DAYS", 90),   // daily rollups + closed incidents
+  logDays: num("LOG_RETENTION_DAYS", 90),            // alert delivery log
+  alertTz: str("ALERT_TZ") || "UTC",
   heartbeatUrl: str("HEARTBEAT_URL"),
   publicBaseUrl: str("PUBLIC_BASE_URL") || "http://localhost:3000",
   graph: {

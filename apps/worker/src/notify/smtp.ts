@@ -24,17 +24,22 @@ function getTransport() {
   return transport;
 }
 
-export async function sendSmtp(to: string[], subject: string, html: string, highPriority = false): Promise<void> {
+/** Sends; returns the server's acceptance line (e.g. "250 2.0.0 OK <id> [Hostname=...]") for the delivery log. */
+export async function sendSmtp(to: string[], subject: string, html: string, highPriority = false, text?: string): Promise<string> {
   const from = config.smtp.from || config.smtp.user;
   const sender = from.match(/<([^>]+)>/)?.[1] ?? from;
-  await getTransport().sendMail({
+  const info = await getTransport().sendMail({
     from,
     to: sender,
     bcc: to,
     subject,
     html,
+    text,
     priority: highPriority ? "high" : "normal",
   });
+  const rejected = (info.rejected ?? []).map(String);
+  if (rejected.length && !(info.accepted ?? []).length) throw Object.assign(new Error(`all recipients rejected: ${rejected.join(", ")}`), { response: info.response });
+  return `${info.response ?? "accepted"}${rejected.length ? ` · rejected: ${rejected.join(", ")}` : ""}`.slice(0, 500);
 }
 
 /** Checks the login without sending anything. */

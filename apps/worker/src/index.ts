@@ -1,6 +1,8 @@
 import { getDb, getSql } from "@vigil/db";
 import { config, log, mailEnabled, mailSender, smtpEnabled, telegramEnabled } from "./config";
 import { Scheduler } from "./scheduler";
+import { rollupAndPrune } from "./retention";
+import { processEmailTests } from "./notify/tests";
 import { pollUpstream } from "./upstream";
 import { setState, syncEpss, syncKev, syncNvd, getState } from "@vigil/db/cve";
 import { refreshIntel, staleIntel } from "@vigil/db/intel";
@@ -13,6 +15,8 @@ log("boot", "vigil worker starting", {
   telegram: telegramEnabled() ? "on" : "off",
   failThreshold: config.failThreshold,
   concurrency: config.concurrency,
+  retention: `raw ${config.rawRetentionHours}h, daily ${config.historyDays}d, log ${config.logDays}d`,
+  tz: config.alertTz,
 });
 if (!mailEnabled() && !telegramEnabled()) log("boot", "WARNING: no alert channel configured — alerts will only be logged");
 
@@ -23,9 +27,13 @@ const timers = [
   setInterval(() => scheduler.tick(), 1_000),
   setInterval(safe("reload", () => scheduler.reload()), 10_000),
   setInterval(safe("upstream", () => pollUpstream(db)), config.upstreamPollSeconds * 1_000),
-  setInterval(safe("prune", () => scheduler.prune()), 60 * 60 * 1_000),
+  setInterval(safe("retention", () => rollupAndPrune(db)), 60 * 60 * 1_000),
+  setInterval(safe("test-email", () => processEmailTests(db)), 15_000),
 ];
 safe("upstream", () => pollUpstream(db))();
+setTimeout(safe("retention", () => rollupAndPrune(db)), 60_000);
+// Test sends are picked up instantly via NOTIFY from the web app; the 15 s poll above is the fallback.
+await getSql().listen("email_test", () => void safe("test-email", () => processEmailTests(db))()).catch((e) => log("test-email", "listen failed", (e as Error).message));
 
 // ---- Security feed: NVD every 2h (incremental), KEV every 6h, EPSS for stale scores each run.
 let cveBusy = false;

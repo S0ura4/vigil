@@ -1,3 +1,7 @@
+x-logging: &default-logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
 name: vigil
 
 # Host footprint is deliberately small:
@@ -7,6 +11,7 @@ name: vigil
 
 services:
   db:
+    logging: *default-logging
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -22,6 +27,7 @@ services:
       retries: 20
 
   migrate:
+    logging: *default-logging
     build: { context: ., dockerfile: apps/worker/Dockerfile }
     image: vigil-worker:latest
     command: ["npm", "-w", "@vigil/db", "run", "migrate"]
@@ -33,6 +39,7 @@ services:
     restart: "no"
 
   worker:
+    logging: *default-logging
     image: vigil-worker:latest
     restart: unless-stopped
     env_file: .env
@@ -42,6 +49,7 @@ services:
       migrate: { condition: service_completed_successfully }
 
   web:
+    logging: *default-logging
     build: { context: ., dockerfile: apps/web/Dockerfile }
     image: vigil-web:latest
     restart: unless-stopped
@@ -56,6 +64,7 @@ services:
   # Only used when ports 80/443 are taken on the host (e.g. OpenVPN Access Server).
   # Enable with: docker compose --profile tunnel up -d
   cloudflared:
+    logging: *default-logging
     image: cloudflare/cloudflared:latest
     profiles: ["tunnel"]
     restart: unless-stopped

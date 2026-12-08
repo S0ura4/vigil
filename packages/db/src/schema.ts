@@ -50,6 +50,7 @@ export const monitorState = pgTable("monitor_state", {
   lastStatusCode: integer("last_status_code"),
   lastLatencyMs: integer("last_latency_ms"),
   lastError: text("last_error"),
+  lastDetail: jsonb("last_detail"),
   openIncidentId: uuid("open_incident_id"),
 });
 
@@ -63,6 +64,7 @@ export const checks = pgTable("checks", {
   latencyMs: integer("latency_ms").notNull(),
   finalUrl: text("final_url"),
   error: text("error"),
+  detail: jsonb("detail"),                 // failures only: status text, server, page title/excerpt, network error code
 }, (t) => [index("checks_monitor_time_idx").on(t.monitorId, t.checkedAt)]);
 
 export const incidents = pgTable("incidents", {
@@ -73,6 +75,7 @@ export const incidents = pgTable("incidents", {
   category: checkCategory("category").notNull(),
   statusCode: integer("status_code"),
   error: text("error"),
+  detail: jsonb("detail"),
   acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
 }, (t) => [index("incidents_monitor_idx").on(t.monitorId, t.startedAt)]);
 
@@ -111,8 +114,10 @@ export const alertLog = pgTable("alert_log", {
   targets: text("targets").array().notNull().default([]),
   ok: boolean("ok").notNull(),
   error: text("error"),
+  info: text("info"),                      // mail server response on success, e.g. "250 2.0.0 OK"
+  requestedBy: uuid("requested_by"),       // set for manual test sends
   monitorId: uuid("monitor_id"),
-});
+}, (t) => [index("alert_log_at_idx").on(t.at)]);
 
 /** Upstream providers: Cloudflare, Google Workspace, Google Cloud, Microsoft 365. */
 export const providers = pgTable("providers", {
@@ -240,3 +245,38 @@ export const monitorShares = pgTable("monitor_shares", {
   canEdit: boolean("can_edit").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.monitorId, t.userId] }), index("monitor_shares_user_idx").on(t.userId)]);
+
+/**
+ * One row per site per UTC day, rolled up from raw checks before they are deleted (raw is kept ~48h).
+ * Kept HISTORY_RETENTION_DAYS (default 90).
+ */
+export const checkDaily = pgTable("check_daily", {
+  monitorId: uuid("monitor_id").notNull().references(() => monitors.id, { onDelete: "cascade" }),
+  day: date("day").notNull(),
+  total: integer("total").notNull(),
+  oks: integer("oks").notNull(),
+  slow: integer("slow").notNull().default(0),
+  p50Ms: integer("p50_ms"),
+  p95Ms: integer("p95_ms"),
+  avgMs: integer("avg_ms"),
+  maxMs: integer("max_ms"),
+  codes: jsonb("codes").notNull().default({}),            // {"200": 2810, "502": 6, "timeout": 1}
+  categories: jsonb("categories").notNull().default({}),  // {"healthy": 2790, "slow": 20, ...}
+  errors: jsonb("errors").notNull().default([]),          // top 5: [{error, n, last}]
+  firstAt: timestamp("first_at", { withTimezone: true }),
+  lastAt: timestamp("last_at", { withTimezone: true }),
+}, (t) => [primaryKey({ columns: [t.monitorId, t.day] })]);
+
+/** Manual "send a test email" requests from the web app; the worker (which holds the mail credentials) sends them. */
+export const emailTests = pgTable("email_tests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),                 // down | recovered | reminder
+  monitorId: uuid("monitor_id").references(() => monitors.id, { onDelete: "set null" }),
+  to: text("to").array().notNull(),
+  status: text("status").notNull().default("pending"),   // pending | sending | sent | failed
+  error: text("error"),
+  info: text("info"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+}, (t) => [index("email_tests_status_idx").on(t.status, t.createdAt)]);
