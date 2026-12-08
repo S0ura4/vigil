@@ -1,0 +1,83 @@
+# Vigil
+
+Self-hosted uptime monitor. Polls your domains every 30s, sorts failures into categories, watches Cloudflare / Google / Microsoft 365 status, and alerts via Outlook (Microsoft Graph) with Telegram as fallback.
+
+```
+apps/web       Next.js 16 dashboard + API          (port 3000)
+apps/worker    scheduler, checker, alerting, upstream poller
+packages/db    Drizzle schema, migrations, seed
+```
+
+## Run locally (Windows / PowerShell)
+
+```powershell
+cd D:\vigil
+copy .env.example .env          # fill in values
+npm install
+docker run -d --name vigil-db -e POSTGRES_USER=vigil -e POSTGRES_PASSWORD=change-me -e POSTGRES_DB=vigil -p 5432:5432 postgres:16-alpine
+npm run db:migrate
+npm run dev:worker              # terminal 1
+npm run dev:web                 # terminal 2 -> http://localhost:3000 (basic auth: ADMIN_USER / ADMIN_PASS)
+npm test                        # classifier, state machine, upstream parsers
+```
+
+## Deploy (server)
+
+From Windows, using the `openvpn` alias in your `~/.ssh/config`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File D:\vigil\deploy\deploy.ps1
+```
+
+This packs the repo (without node_modules/.env), uploads it to `~/vigil` and runs `deploy/server-setup.sh`, which:
+
+- creates `.env` with random DB/admin passwords (kept on later deploys)
+- picks a free `127.0.0.1` port in 3100–3199 for web; Postgres is never published
+- picks a `10.231–250.0.0/24` docker subnet that doesn't overlap OpenVPN routes or other docker networks
+- if 80/443 are free or already Nginx: installs/uses Nginx, self-signed origin cert, vhost for the domain
+- if 80/443 are taken by something else (e.g. OpenVPN Access Server): stops and tells you to use Cloudflare Tunnel (`CF_TUNNEL_TOKEN`)
+- builds, starts, verifies, prints the login
+
+Re-run the same command for every update.
+
+Host it **off** the infrastructure it monitors, and set `HEARTBEAT_URL` (healthchecks.io) so you hear about it if Vigil itself dies.
+
+## Outlook setup (Microsoft Graph, app-only)
+
+1. Entra ID → App registrations → New registration (single tenant).
+2. Certificates & secrets → new client secret → `GRAPH_CLIENT_SECRET`.
+3. API permissions → Microsoft Graph → **Application** → `Mail.Send` → Grant admin consent.
+   Optional: `ServiceHealth.Read.All` + `M365_SERVICE_HEALTH=true` for the Microsoft 365 upstream card.
+4. Restrict the app to the alerts mailbox only (Exchange Online PowerShell):
+   ```powershell
+   New-ApplicationAccessPolicy -AppId <GRAPH_CLIENT_ID> -PolicyScopeGroupId alerts@milologic.com -AccessRight RestrictAccess -Description "Vigil send-only"
+   ```
+5. Set `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID`, `GRAPH_SENDER`.
+
+Alerts go To the sender mailbox, with all recipients in BCC. Subjects start with `[DOWN]`, `[RECOVERED]`, `[STILL DOWN]` or `[UPSTREAM …]`, so you can build Outlook rules on them.
+
+## Telegram fallback
+
+`@BotFather` → `/newbot` → token. Message the bot once, then open
+`https://api.telegram.org/bot<TOKEN>/getUpdates` to get `chat.id`.
+Telegram fires when Outlook fails twice, when Microsoft 365 is degraded, or for every Microsoft upstream alert.
+
+## Alert logic
+
+```
+UP --fail--> PENDING --3 fails (~90s)--> DOWN       => [DOWN] email (high importance)
+DOWN --2 oks--> UP                                  => [RECOVERED] with duration
+DOWN for 30m since last alert                       => [STILL DOWN] reminder
+```
+UP means the final response (after redirects) matched the expected codes (default `200-399`).
+
+Categories: healthy, slow, client_error (4xx), server_error (5xx), cf_edge (520-526/530), timeout, dns, connection, tls, unexpected.
+
+## Roadmap
+
+- [x] v1 core: monitors, bulk add, 30s polling, state machine, incidents, Outlook + Telegram, upstream status, dashboard
+- [ ] Login + TOTP (replaces basic auth), audit log
+- [ ] Recipient groups + per-monitor routing UI (schema already in place)
+- [ ] Categories board, SSL expiry alerts, maintenance windows, test-email button, daily canary
+- [ ] Security page: CISA KEV + NVD + OSV + EPSS, watchlist, daily digest
+- [ ] Synthetic upstream probes + outage correlation, second-region confirm, status pages
