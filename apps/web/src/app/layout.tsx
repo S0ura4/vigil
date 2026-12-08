@@ -12,6 +12,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Vigil",
   description: "Uptime, upstream and CVE watch",
+  icons: { icon: "/brand/vigil.svg" },
   robots: { index: false, follow: false },
 };
 
@@ -30,7 +31,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <div className="side-slot">
           <LiquidGlass as="aside" className="side" radius={22}>
             <a href="/" className="brand" aria-label="Vigil home">
-              <span className="brand-mark" aria-hidden />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/vigil.svg" className="brand-logo" width={26} height={26} alt="" aria-hidden />
               <span className="nav-label">Vigil</span>
             </a>
             <Nav role={role} />

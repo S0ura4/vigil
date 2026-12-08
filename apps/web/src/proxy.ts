@@ -3,7 +3,7 @@ import { IMP_COOKIE, SESSION_COOKIE, verifyImpersonation, verifySession } from "
 import { allowed, loadUser, H_ACTOR, H_NAME, H_ROLE, H_USER } from "@/lib/auth";
 
 /** Session gate: everything except /login and the login endpoint needs a valid session for an active user. */
-const PUBLIC = ["/login", "/api/auth/login", "/signup", "/api/auth/signup"];
+const PUBLIC = ["/login", "/api/auth/login", "/signup", "/api/auth/signup", "/welcome"];
 
 export async function proxy(req: NextRequest) {
   if (!process.env.SESSION_SECRET) {
@@ -23,6 +23,12 @@ export async function proxy(req: NextRequest) {
   const valid = !!user && !user.disabled && user.sessionVersion === claims!.version;
 
   if (!valid) {
+    // Signed-out visitors to the root get the landing page (same URL); everything else goes to sign-in.
+    if (pathname === "/" && !isApi) {
+      const res = NextResponse.rewrite(new URL("/welcome", req.url), { request: { headers } });
+      if (claims) res.cookies.set(SESSION_COOKIE, "", { path: "/", maxAge: 0 });
+      return res;
+    }
     const res = isApi
       ? NextResponse.json({ error: "unauthorized" }, { status: 401 })
       : NextResponse.redirect(Object.assign(req.nextUrl.clone(), {
@@ -73,5 +79,5 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|brand/|landing/).*)"],
 };

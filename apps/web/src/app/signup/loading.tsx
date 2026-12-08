@@ -1,6 +1,4 @@
-import { AuthSkeleton } from "@/components/AuthSkeleton";
-
-/** Create-account card: username, name, password, repeat password. */
+import { AuthShell } from "@/components/AuthShell";
 export default function Loading() {
-  return <AuthSkeleton fields={4} sub={280} />;
+  return <AuthShell kicker="Get started" image="team" title={<>Your sites, <em>your people,</em> one calm dashboard.</>}><div className="l-form l-skel" aria-busy /></AuthShell>;
 }

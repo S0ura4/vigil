@@ -1,6 +1,4 @@
-import { AuthSkeleton } from "@/components/AuthSkeleton";
-
-/** Sign-in card: username + password. */
+import { AuthShell } from "@/components/AuthShell";
 export default function Loading() {
-  return <AuthSkeleton fields={2} sub={120} />;
+  return <AuthShell kicker="Welcome back" image="earth" title={<>Everything&apos;s <em>still being watched.</em></>}><div className="l-form l-skel" aria-busy /></AuthShell>;
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LiquidGlass } from "@/components/LiquidGlass";
+import { AuthShell } from "@/components/AuthShell";
 
 export const metadata: Metadata = { title: "Create account · Vigil" };
 
@@ -15,25 +15,25 @@ const ERRORS: Record<string, string> = {
 export default async function SignupPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
   return (
-    <div className="login-wrap">
-      <LiquidGlass className="login-card" radius={24}>
-        <form className="login-form" method="post" action="/api/auth/signup">
-          <div className="brand login-brand"><span className="brand-mark" aria-hidden />Vigil</div>
-          <p className="login-sub">Create an account. An admin approves it before you can sign in.</p>
-          {error && ERRORS[error] && <div className="login-error">{ERRORS[error]}</div>}
-          <div className="field"><label htmlFor="username">Username</label>
-            <input className="input" id="username" name="username" autoComplete="username" required autoFocus minLength={2} maxLength={64} /></div>
-          <div className="field"><label htmlFor="name">Your name <span className="dim">(optional)</span></label>
-            <input className="input" id="name" name="name" autoComplete="name" maxLength={100} /></div>
-          <div className="field"><label htmlFor="password">Password</label>
-            <input className="input" id="password" name="password" type="password" autoComplete="new-password" required minLength={10} />
-            <small>At least 10 characters.</small></div>
-          <div className="field"><label htmlFor="again">Repeat password</label>
-            <input className="input" id="again" name="again" type="password" autoComplete="new-password" required minLength={10} /></div>
-          <button className="btn primary login-btn" type="submit">Create account</button>
-          <p className="login-alt">Already have an account? <Link href="/login">Sign in</Link></p>
-        </form>
-      </LiquidGlass>
-    </div>
+    <AuthShell kicker="Get started" image="team" title={<>Your sites, <em>your people,</em> one calm dashboard.</>}>
+      <form className="l-form" method="post" action="/api/auth/signup">
+        <h1 className="l-form-title">Create an account</h1>
+        <p className="l-form-sub">An admin approves new accounts before the first sign-in.</p>
+        {error && ERRORS[error] && <div className="l-alert bad" role="alert">{ERRORS[error]}</div>}
+        <label className="l-field"><span>Username</span>
+          <input id="username" name="username" autoComplete="username" required autoFocus minLength={2} maxLength={64} /></label>
+        <label className="l-field"><span>Your name <i>(optional)</i></span>
+          <input id="name" name="name" autoComplete="name" maxLength={100} /></label>
+        <div className="l-field-row">
+          <label className="l-field"><span>Password</span>
+            <input id="password" name="password" type="password" autoComplete="new-password" required minLength={10} /></label>
+          <label className="l-field"><span>Repeat password</span>
+            <input id="again" name="again" type="password" autoComplete="new-password" required minLength={10} /></label>
+        </div>
+        <small className="l-hint">At least 10 characters.</small>
+        <button className="l-btn l-btn-accent l-btn-lg l-submit" type="submit">Create account</button>
+        <p className="l-form-alt">Already have an account? <Link href="/login">Sign in</Link></p>
+      </form>
+    </AuthShell>
   );
 }

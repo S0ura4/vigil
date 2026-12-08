@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Vigil">
+  <defs>
+    <linearGradient id="vb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5ee38f"/><stop offset="1" stop-color="#169c4b"/></linearGradient>
+    <radialGradient id="vi" cx=".38" cy=".34" r=".75"><stop offset="0" stop-color="#a7f3c4"/><stop offset=".55" stop-color="#22c55e"/><stop offset="1" stop-color="#11713a"/></radialGradient>
+  </defs>
+  <!-- wall mount -->
+  <path d="M32 47v7" stroke="#123d24" stroke-width="5" stroke-linecap="round"/>
+  <rect x="21" y="53" width="22" height="7" rx="3.5" fill="#123d24"/>
+  <!-- lashes -->
+  <path d="M19 13.5 15.5 8M32 9.5V3M45 13.5 48.5 8" stroke="#123d24" stroke-width="3.2" stroke-linecap="round"/>
+  <!-- camera body, eye-shaped -->
+  <path d="M4.5 29C12 15.5 21.5 10 32 10s20 5.5 27.5 19C52 42.5 42.5 48 32 48S12 42.5 4.5 29Z" fill="url(#vb)" stroke="#123d24" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M11 24c5-7 12-10.5 21-10.5" stroke="#fff" stroke-opacity=".45" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+  <!-- lens / eyeball -->
+  <circle cx="32" cy="29" r="13.5" fill="#f2fff6" stroke="#123d24" stroke-width="2.6"/>
+  <circle cx="32" cy="29" r="9.2" fill="url(#vi)"/>
+  <circle cx="32" cy="29" r="4.8" fill="#0a1d12"/>
+  <circle cx="28.8" cy="25.8" r="2.3" fill="#fff"/>
+  <circle cx="35.4" cy="32.2" r="1.1" fill="#fff" fill-opacity=".85"/>
+  <!-- recording light -->
+  <circle cx="53" cy="18.5" r="3.4" fill="#ff4d4d" stroke="#123d24" stroke-width="1.6"/>
+  <circle cx="52.2" cy="17.6" r="1" fill="#fff" fill-opacity=".8"/>
+</svg>
