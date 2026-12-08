@@ -22,6 +22,15 @@ export const config = {
     sender: str("GRAPH_SENDER"),
     serviceHealth: str("M365_SERVICE_HEALTH") === "true",
   },
+  /** Plain SMTP (e.g. smtp.office365.com:587 STARTTLS). Preferred over Graph when set. */
+  smtp: {
+    host: str("SMTP_HOST"),
+    port: num("SMTP_PORT", 587),
+    secure: str("SMTP_SECURE") === "true", // true = implicit TLS (465); false = STARTTLS (587)
+    user: str("SMTP_USER"),
+    pass: process.env.SMTP_PASS ?? "",
+    from: str("SMTP_FROM"),
+  },
   telegram: {
     token: str("TELEGRAM_BOT_TOKEN"),
     chatId: str("TELEGRAM_CHAT_ID"),
@@ -30,6 +39,10 @@ export const config = {
 
 export const graphEnabled = () =>
   Boolean(config.graph.tenantId && config.graph.clientId && config.graph.clientSecret && config.graph.sender);
+export const smtpEnabled = () => Boolean(config.smtp.host && config.smtp.user && config.smtp.pass);
+/** Any email channel available (SMTP or Graph). */
+export const mailEnabled = () => smtpEnabled() || graphEnabled();
+export const mailSender = () => (smtpEnabled() ? config.smtp.from || config.smtp.user : config.graph.sender);
 export const telegramEnabled = () => Boolean(config.telegram.token && config.telegram.chatId);
 
 export const log = (scope: string, msg: string, extra?: unknown) =>

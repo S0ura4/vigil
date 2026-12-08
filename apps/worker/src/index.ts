@@ -1,5 +1,5 @@
 import { getDb, getSql } from "@vigil/db";
-import { config, graphEnabled, log, telegramEnabled } from "./config";
+import { config, log, mailEnabled, mailSender, smtpEnabled, telegramEnabled } from "./config";
 import { Scheduler } from "./scheduler";
 import { pollUpstream } from "./upstream";
 import { setState, syncEpss, syncKev, syncNvd, getState } from "@vigil/db/cve";
@@ -9,12 +9,12 @@ const db = getDb();
 const scheduler = new Scheduler(db);
 
 log("boot", "vigil worker starting", {
-  outlook: graphEnabled() ? config.graph.sender : "NOT CONFIGURED",
+  outlook: mailEnabled() ? `${mailSender()} via ${smtpEnabled() ? `smtp ${config.smtp.host}:${config.smtp.port}` : "graph"}` : "NOT CONFIGURED",
   telegram: telegramEnabled() ? "on" : "off",
   failThreshold: config.failThreshold,
   concurrency: config.concurrency,
 });
-if (!graphEnabled() && !telegramEnabled()) log("boot", "WARNING: no alert channel configured — alerts will only be logged");
+if (!mailEnabled() && !telegramEnabled()) log("boot", "WARNING: no alert channel configured — alerts will only be logged");
 
 const safe = (name: string, fn: () => Promise<unknown>) => () => fn().catch((e) => log(name, "failed", (e as Error).message));
 

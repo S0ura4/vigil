@@ -486,3 +486,10 @@ body { color: var(--text); line-height: 1.55; letter-spacing: 0.005em; }
 .login-alt { margin: 2px 0 0; text-align: center; font-size: 13px; color: var(--text-2); }
 .login-alt a { color: var(--text); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
 .login-alt a:hover { text-decoration-color: var(--text); }
+
+/* ---------- v0.5 page-shaped skeletons ---------- */
+.sk { display: block; flex: none; max-width: 100%; background: linear-gradient(90deg, rgba(217,222,230,.05) 0%, rgba(217,222,230,.10) 50%, rgba(217,222,230,.05) 100%); background-size: 200% 100%; animation: skel 1.4s ease-in-out infinite; }
+.sk-page { animation: sk-in .2s ease-out; }
+@keyframes sk-in { from { opacity: 0; } to { opacity: 1; } }
+.sk-page .card { box-shadow: var(--glass-hi); }
+.sk-page .table tr:hover td { background: none; }

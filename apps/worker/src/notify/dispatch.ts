@@ -1,7 +1,8 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { alertLog, groupMembers, monitorGroups, recipients, providerStatus, type Db } from "@vigil/db";
-import { config, graphEnabled, log, telegramEnabled } from "../config";
+import { config, log, mailEnabled, smtpEnabled, telegramEnabled } from "../config";
 import { sendOutlook } from "./graph";
+import { sendSmtp } from "./smtp";
 import { sendTelegram } from "./telegram";
 
 export type Alert = {
@@ -42,17 +43,18 @@ async function record(db: Db, a: Alert, channel: string, targets: string[], ok: 
 }
 
 /**
- * Outlook first (one retry). Telegram when: Outlook fails, Outlook isn't configured,
+ * Outlook first (one retry) - over SMTP when SMTP_* is set, otherwise Microsoft Graph. Telegram when: Outlook fails, Outlook isn't configured,
  * Microsoft 365 is degraded, or the alert explicitly asks for it.
  */
 export async function dispatch(db: Db, a: Alert): Promise<void> {
   let outlookOk = false;
   const to = await recipientsFor(db, a.monitorId);
 
-  if (graphEnabled() && to.length) {
+  if (mailEnabled() && to.length) {
+    const send = smtpEnabled() ? sendSmtp : sendOutlook;
     for (let attempt = 1; attempt <= 2 && !outlookOk; attempt++) {
       try {
-        await sendOutlook(to, a.subject, a.html, a.highPriority);
+        await send(to, a.subject, a.html, a.highPriority);
         outlookOk = true;
         await record(db, a, "outlook", to, true);
       } catch (e) {
