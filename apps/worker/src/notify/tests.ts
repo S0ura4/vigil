@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { getSql, type Db } from "@vigil/db";
 import { buildSampleEmail, type AlertKind, type EmailCheck } from "@vigil/db/email";
+import { pickMeme } from "@vigil/db/memes";
 import type { CheckDetail } from "@vigil/db/explain";
 import { config, log } from "../config";
 import { dispatch } from "./dispatch";
@@ -25,6 +26,7 @@ export async function processEmailTests(db: Db) {
         lastFailure: f ? { category: f.category, statusCode: f.status_code, latencyMs: f.latency_ms, error: f.error, detail: f.detail } : null,
         baseUrl: config.publicBaseUrl,
         tz: config.alertTz,
+        meme: await pickMeme(t.kind),
       });
       const res = await dispatch(db, {
         kind: "test", subject: mail.subject, html: mail.html, text: mail.text, telegramText: mail.telegram,

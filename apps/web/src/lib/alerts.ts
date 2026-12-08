@@ -1,4 +1,5 @@
 import "server-only";
+import { pickMeme } from "@vigil/db/memes";
 import { getSql } from "@vigil/db";
 import { buildSampleEmail, type AlertKind, type EmailCheck } from "@vigil/db/email";
 import type { CheckDetail } from "@vigil/db/explain";
@@ -22,5 +23,6 @@ export async function sampleFor(kind: AlertKind, monitorId: string | null) {
     lastFailure: f ? { category: f.category, statusCode: f.status_code, latencyMs: f.latency_ms, error: f.error, detail: f.detail } : null,
     baseUrl: baseUrl(),
     tz: alertTz(),
+    meme: await pickMeme(kind),
   });
 }

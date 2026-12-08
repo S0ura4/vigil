@@ -12,7 +12,8 @@
     "./password": "./src/password.ts",
     "./explain": "./src/explain.ts",
     "./email": "./src/email.ts",
-    "./urlkey": "./src/urlkey.ts"
+    "./urlkey": "./src/urlkey.ts",
+    "./memes": "./src/memes.ts"
   },
   "scripts": {
     "generate": "drizzle-kit generate",

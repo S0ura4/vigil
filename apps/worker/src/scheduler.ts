@@ -1,3 +1,4 @@
+import { pickMeme } from "@vigil/db/memes";
 import { desc, eq } from "drizzle-orm";
 import { checks, incidents, monitors, monitorState, type Db, type Monitor, type MonitorState } from "@vigil/db";
 import { runCheck, type CheckResult } from "./check";
@@ -113,6 +114,7 @@ export class Scheduler {
       timeoutMs: m.timeoutMs,
       baseUrl: config.publicBaseUrl,
       tz: config.alertTz,
+      meme: await pickMeme(event),
     });
     await dispatch(this.db, {
       kind: event,

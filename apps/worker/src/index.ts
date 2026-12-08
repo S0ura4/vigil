@@ -2,6 +2,7 @@ import { getDb, getSql } from "@vigil/db";
 import { config, log, mailEnabled, mailSender, smtpEnabled, telegramEnabled } from "./config";
 import { Scheduler } from "./scheduler";
 import { rollupAndPrune } from "./retention";
+import { warmMemes } from "@vigil/db/memes";
 import { processEmailTests } from "./notify/tests";
 import { pollUpstream } from "./upstream";
 import { setState, syncEpss, syncKev, syncNvd, getState } from "@vigil/db/cve";
@@ -24,6 +25,7 @@ const safe = (name: string, fn: () => Promise<unknown>) => () => fn().catch((e) 
 
 await scheduler.reload();
 const timers = [
+  (warmMemes(), setInterval(warmMemes, 6 * 3600_000)),
   setInterval(() => scheduler.tick(), 1_000),
   setInterval(safe("reload", () => scheduler.reload()), 10_000),
   setInterval(safe("upstream", () => pollUpstream(db)), config.upstreamPollSeconds * 1_000),

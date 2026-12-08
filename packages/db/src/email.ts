@@ -21,6 +21,7 @@ export type AlertEmailInput = {
   baseUrl: string;
   tz: string;
   test?: boolean;
+  meme?: { title: string; from: string | null; gif: string; page: string } | null;
 };
 export type BuiltEmail = { subject: string; html: string; text: string; telegram: string };
 
@@ -137,6 +138,14 @@ ${ev.map(([k, v]) => `<tr><td valign="top" align="left" style="${font(12, "#6b72
 </table></td></tr>`
     : "";
 
+  const meme = i.meme ?? null;
+  const memeHtml = meme
+    ? `<tr><td style="padding:18px 28px 0" align="left">
+<a href="${esc(meme.page)}" style="text-decoration:none"><img src="${esc(meme.gif)}" width="280" alt="${esc(meme.title)}" style="display:block;width:280px;max-width:100%;height:auto;border:0;border-radius:8px"></a>
+<div style="${font(11, "#9ca3af")}padding-top:6px">&ldquo;${esc(meme.title)}&rdquo;${meme.from ? ` &middot; ${esc(meme.from)}` : ""} &middot; via <a href="${esc(meme.page)}" style="color:#9ca3af">Vlipsy</a></div>
+</td></tr>`
+    : "";
+
   const testBanner = i.test
     ? `<tr><td bgcolor="#fef9c3" style="${font(13, "#854d0e", 600)}padding:10px 28px">Test email: sample data, nothing is actually down.</td></tr>`
     : "";
@@ -158,6 +167,7 @@ ${testBanner}
 <div style="${font(24, "#111827", 650)}line-height:1.25">${esc(headline)}</div>
 <div style="${font(15, "#374151")}padding-top:8px">${esc(lead)}</div>
 </td></tr>
+${memeHtml}
 <tr><td style="padding:18px 28px 0">${factsHtml}</td></tr>
 ${strip}
 ${evidenceHtml}
@@ -179,6 +189,7 @@ You get this because you're on the alert list for ${esc(i.monitor.name)}. Times 
     ...(recent.length ? ["", `Last ${recent.length} checks (older -> now): ${recent.map((r) => (r.ok ? (r.category === "slow" ? "s" : ".") : "X")).join("")}`] : []),
     ...(ev.length ? ["", i.kind === "recovered" ? "What the failure looked like:" : "What we saw:", ...ev.map(([k, v]) => `  ${k}: ${v}`)] : []),
     "",
+    ...(meme ? ["", `Reaction: "${meme.title}"${meme.from ? ` (${meme.from})` : ""} ${meme.page}`] : []),
     `Open in Vigil: ${link}`,
     `Monitored URL: ${i.monitor.url}`,
   ].join("\n");
@@ -210,6 +221,7 @@ export function buildSampleEmail(o: {
   baseUrl: string;
   tz: string;
   now?: Date;
+  meme?: AlertEmailInput["meme"];
 }): BuiltEmail {
   const now = o.now ?? new Date();
   const monitor = o.monitor ?? { id: "00000000-0000-0000-0000-000000000000", name: "example.com", url: "https://example.com/", timeoutMs: 10_000 };
@@ -229,6 +241,7 @@ export function buildSampleEmail(o: {
     baseUrl: o.baseUrl,
     tz: o.tz,
     test: true,
+    meme: o.meme,
   });
 }
 
