@@ -1,6 +1,8 @@
 import "server-only";
-import { desc, eq, sql } from "drizzle-orm";
-import { checks, incidents, monitors, monitorState, providers, providerStatus, recipients } from "@vigil/db";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { checks, incidents, monitors, monitorState, providers, providerStatus, recipients, users } from "@vigil/db";
+import type { AuthUser } from "./auth";
+import { monitorScope } from "./access";
 import { db } from "./db";
 
 export const BUCKETS = 90;          // 90 segments over 24h
@@ -10,12 +12,16 @@ export type Bucket = { total: number; oks: number; lat: number | null };
 
 export type MonitorRow = Awaited<ReturnType<typeof listMonitors>>[number];
 
-export async function listMonitors() {
+export async function listMonitors(u: Pick<AuthUser, "id" | "role">) {
   const rows = await db()
-    .select({ m: monitors, s: monitorState })
+    .select({ m: monitors, s: monitorState, ownerName: users.username })
     .from(monitors)
     .leftJoin(monitorState, eq(monitorState.monitorId, monitors.id))
+    .leftJoin(users, eq(users.id, monitors.ownerId))
+    .where(monitorScope(u))
     .orderBy(monitors.name);
+  const ids = rows.map((r) => r.m.id);
+  if (!ids.length) return [];
 
   const agg = (await db().execute(sql`
     SELECT monitor_id,
@@ -24,7 +30,7 @@ export async function listMonitors() {
            (count(*) FILTER (WHERE ok))::int AS oks,
            avg(latency_ms)::int AS lat
     FROM checks
-    WHERE checked_at > now() - interval '24 hours'
+    WHERE checked_at > now() - interval '24 hours' AND monitor_id IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
     GROUP BY 1, 2
   `)) as unknown as Array<{ monitor_id: string; b: number; total: number; oks: number; lat: number | null }>;
 
@@ -39,11 +45,11 @@ export async function listMonitors() {
     arr[BUCKETS - 1 - r.b] = { total: r.total, oks: r.oks, lat: r.lat }; // left = oldest
   }
 
-  return rows.map(({ m, s }) => {
+  return rows.map(({ m, s, ownerName }) => {
     const buckets = byMonitor.get(m.id) ?? Array.from({ length: BUCKETS }, () => ({ total: 0, oks: 0, lat: null }));
     const total = buckets.reduce((a, b) => a + b.total, 0);
     const oks = buckets.reduce((a, b) => a + b.oks, 0);
-    return { ...m, state: s, buckets, uptime24h: total ? (oks / total) * 100 : null };
+    return { ...m, state: s, buckets, uptime24h: total ? (oks / total) * 100 : null, ownerName, mine: m.ownerId === u.id };
   });
 }
 
@@ -55,12 +61,12 @@ export async function upstream() {
     .orderBy(providers.name);
 }
 
-export async function openIncidents() {
+export async function openIncidents(u: Pick<AuthUser, "id" | "role">) {
   return db()
     .select({ i: incidents, name: monitors.name, url: monitors.url })
     .from(incidents)
     .innerJoin(monitors, eq(monitors.id, incidents.monitorId))
-    .where(sql`${incidents.endedAt} IS NULL`)
+    .where(and(sql`${incidents.endedAt} IS NULL`, monitorScope(u)))
     .orderBy(desc(incidents.startedAt));
 }
 
@@ -102,6 +108,7 @@ export async function monitorDetail(id: string) {
   return { ...row.m, state: row.s, series, uptime: uptime[0] ?? { d1: null, d7: null }, codes, recent, incidents: incs };
 }
 
-export async function listRecipients() {
-  return db().select().from(recipients).orderBy(recipients.name);
+/** Your own alert recipients (alerts for your sites go to this list). */
+export async function listRecipients(u: Pick<AuthUser, "id">) {
+  return db().select().from(recipients).where(eq(recipients.ownerId, u.id)).orderBy(recipients.name);
 }

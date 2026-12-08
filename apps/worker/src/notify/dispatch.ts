@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { alertLog, groupMembers, monitorGroups, recipients, providerStatus, type Db } from "@vigil/db";
+import { alertLog, groupMembers, monitorGroups, monitors, recipients, providerStatus, users, type Db } from "@vigil/db";
 import { config, log, mailEnabled, smtpEnabled, telegramEnabled } from "../config";
 import { sendOutlook } from "./graph";
 import { sendSmtp } from "./smtp";
@@ -16,7 +16,12 @@ export type Alert = {
   alsoTelegram?: boolean;
 };
 
-/** Recipients for a monitor: its groups' members, or every active recipient when it has no routing. */
+/**
+ * Who gets an alert.
+ *  - Site alerts: the site OWNER's active recipients (each user keeps their own list).
+ *    Explicit recipient-group routing on a monitor still wins when it exists.
+ *  - Everything else (upstream outages, tests) and sites with no owner: admins' recipients.
+ */
 export async function recipientsFor(db: Db, monitorId?: string): Promise<string[]> {
   if (monitorId) {
     const groups = await db.select({ g: monitorGroups.groupId }).from(monitorGroups).where(eq(monitorGroups.monitorId, monitorId));
@@ -28,8 +33,16 @@ export async function recipientsFor(db: Db, monitorId?: string): Promise<string[
         .where(and(inArray(groupMembers.groupId, groups.map((x) => x.g)), eq(recipients.active, true)));
       return rows.map((r) => r.email);
     }
+    const [m] = await db.select({ owner: monitors.ownerId }).from(monitors).where(eq(monitors.id, monitorId));
+    if (m?.owner) {
+      const rows = await db.selectDistinct({ email: recipients.email }).from(recipients)
+        .where(and(eq(recipients.ownerId, m.owner), eq(recipients.active, true)));
+      return rows.map((r) => r.email);
+    }
   }
-  const rows = await db.select({ email: recipients.email }).from(recipients).where(eq(recipients.active, true));
+  const rows = await db.selectDistinct({ email: recipients.email }).from(recipients)
+    .innerJoin(users, eq(users.id, recipients.ownerId))
+    .where(and(eq(recipients.active, true), eq(users.role, "admin")));
   return rows.map((r) => r.email);
 }
 

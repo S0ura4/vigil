@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { listMonitors, openIncidents, upstream } from "@/lib/queries";
+import { currentUser } from "@/lib/auth";
 import { CATEGORIES, ago, categoryLabel, categoryTone, duration, host, pct } from "@/lib/format";
 import { Sparkline, UptimeBar } from "@/components/viz";
 import { AddMonitors } from "@/components/AddMonitors";
@@ -11,7 +13,9 @@ const UP_TONE: Record<string, string> = { none: "ok", minor: "warn", major: "bad
 
 export default async function Overview({ searchParams }: { searchParams: Promise<{ cat?: string; tag?: string }> }) {
   const { cat, tag } = await searchParams;
-  const [all, open, ups] = await Promise.all([listMonitors(), openIncidents(), upstream()]);
+  const me = await currentUser(await headers());
+  if (!me) return null;
+  const [all, open, ups] = await Promise.all([listMonitors(me), openIncidents(me), upstream()]);
 
   const active = all.filter((m) => !m.paused);
   const down = active.filter((m) => m.state?.status === "down");
@@ -50,7 +54,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           <h1>Overview</h1>
           <p>{down.length ? `${down.length} down right now` : active.length ? "All monitored sites are responding" : "Nothing monitored yet"}</p>
         </div>
-        <AddMonitors />
+        {me.role !== "viewer" && <AddMonitors />}
       </div>
 
       <div className="kpis">
@@ -117,7 +121,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
                   <span className={`dot ${status}`} />
                   <div style={{ minWidth: 0 }}>
                     <div className="mon-name">{m.name}</div>
-                    <div className="mon-host">{host(m.url)}</div>
+                    <div className="mon-host">{host(m.url)}{!m.mine && <span className="owner-tag"> · {me.role === "admin" ? `owner ${m.ownerName ?? "none"}` : `shared by ${m.ownerName ?? "?"}`}</span>}</div>
                   </div>
                   <div className="mon-right">
                     {m.paused ? <span className="pill">paused</span> : m.state?.category && (

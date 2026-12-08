@@ -28,6 +28,16 @@ if (!(await db.select({ id: users.id }).from(users).limit(1)).length) {
     console.warn("[migrate] no users and ADMIN_USER/ADMIN_PASS not set: nobody can sign in");
   }
 }
+// Ownership: sites/recipients without an owner (pre-v0.7 rows, or their owner was deleted) belong to the first admin.
+{
+  const sqlc = getSql();
+  const [admin] = await sqlc`SELECT id FROM users WHERE role = 'admin' AND NOT disabled ORDER BY created_at LIMIT 1`;
+  if (admin) {
+    const m = await sqlc`UPDATE monitors SET owner_id = ${admin.id} WHERE owner_id IS NULL`;
+    const r = await sqlc`UPDATE recipients SET owner_id = ${admin.id} WHERE owner_id IS NULL`;
+    if (m.count || r.count) console.log(`[migrate] gave ${m.count} unowned sites and ${r.count} recipients to the first admin`);
+  }
+}
 // Fill precomputed CVE columns (search / watchlist / priority); no-op when nothing changed.
 console.log(`[migrate] cve flags refreshed: ${await refreshCveFlags(db)} rows`);
 console.log("[migrate] done");

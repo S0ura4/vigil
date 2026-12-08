@@ -2,11 +2,16 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { monitors, monitorState } from "@vigil/db";
 import { db } from "@/lib/db";
+import { currentUser } from "@/lib/auth";
+import { deny, monitorAccess, NO_ACCESS } from "@/lib/access";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function PATCH(req: Request, { params }: Ctx) {
   const { id } = await params;
+  const me = await currentUser(req.headers);
+  const no = deny(me ? await monitorAccess(me, id) : NO_ACCESS, "edit");
+  if (no) return no;
   const b = await req.json().catch(() => ({}));
   const set: Partial<typeof monitors.$inferInsert> = {};
   if (typeof b.paused === "boolean") set.paused = b.paused;
@@ -26,8 +31,11 @@ export async function PATCH(req: Request, { params }: Ctx) {
   return NextResponse.json(row);
 }
 
-export async function DELETE(_req: Request, { params }: Ctx) {
+export async function DELETE(req: Request, { params }: Ctx) {
   const { id } = await params;
+  const me = await currentUser(req.headers);
+  const no = deny(me ? await monitorAccess(me, id) : NO_ACCESS, "manage");
+  if (no) return no;
   await db().delete(monitors).where(eq(monitors.id, id));
   return new NextResponse(null, { status: 204 });
 }

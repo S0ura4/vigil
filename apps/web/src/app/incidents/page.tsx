@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
+import { headers } from "next/headers";
+import { currentUser } from "@/lib/auth";
+import { monitorScope } from "@/lib/access";
 import { incidents, monitors } from "@vigil/db";
 import { db } from "@/lib/db";
 import { categoryLabel, duration } from "@/lib/format";
@@ -7,10 +10,13 @@ import { categoryLabel, duration } from "@/lib/format";
 export const dynamic = "force-dynamic";
 
 export default async function IncidentsPage() {
+  const me = await currentUser(await headers());
+  if (!me) return null;
   const rows = await db()
     .select({ i: incidents, name: monitors.name, mid: monitors.id })
     .from(incidents)
     .innerJoin(monitors, eq(monitors.id, incidents.monitorId))
+    .where(monitorScope(me))
     .orderBy(desc(incidents.startedAt))
     .limit(200);
 

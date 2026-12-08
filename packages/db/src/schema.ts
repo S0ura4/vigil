@@ -1,7 +1,8 @@
 import {
-  pgTable, pgEnum, uuid, text, integer, boolean, timestamp, jsonb, bigserial, index, primaryKey, real, date,
+  pgTable, pgEnum, uuid, text, integer, boolean, timestamp, jsonb, bigserial, index, uniqueIndex, primaryKey, real, date,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 /** Lifecycle state of a monitor (drives alerting). */
 export const monitorStatus = pgEnum("monitor_status", ["unknown", "up", "pending", "down", "paused"]);
@@ -33,7 +34,9 @@ export const monitors = pgTable("monitors", {
   tags: text("tags").array().notNull().default([]),
   paused: boolean("paused").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+  // Who added it. Private to the owner (+ people it is shared with); admins see all. Deleted owner -> null -> admin takes over.
+  ownerId: uuid("owner_id").references((): AnyPgColumn => users.id, { onDelete: "set null" }),
+}, (t) => [index("monitors_owner_idx").on(t.ownerId)]);
 
 export const monitorState = pgTable("monitor_state", {
   monitorId: uuid("monitor_id").primaryKey().references(() => monitors.id, { onDelete: "cascade" }),
@@ -76,10 +79,12 @@ export const incidents = pgTable("incidents", {
 export const recipients = pgTable("recipients", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
-  email: text("email").notNull().unique(),
+  email: text("email").notNull(),
   active: boolean("active").notNull().default(true),
+  // Each user keeps their own list; their sites alert their list.
+  ownerId: uuid("owner_id").references((): AnyPgColumn => users.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [uniqueIndex("recipients_owner_email_idx").on(t.ownerId, t.email)]);
 
 export const recipientGroups = pgTable("recipient_groups", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -227,3 +232,11 @@ export const users = pgTable("users", {
 
 export type User = typeof users.$inferSelect;
 export type UserRole = (typeof userRole.enumValues)[number];
+
+/** A site shared with another user. can_edit lets an editor-role user change it (viewers stay read-only). */
+export const monitorShares = pgTable("monitor_shares", {
+  monitorId: uuid("monitor_id").notNull().references(() => monitors.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  canEdit: boolean("can_edit").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.monitorId, t.userId] }), index("monitor_shares_user_idx").on(t.userId)]);

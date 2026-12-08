@@ -14,7 +14,7 @@ const KV = ({ k, children }: { k: string; children: React.ReactNode }) => (
 );
 
 /** "Extras" panel on a monitor page: open-source details about the site (approximate). */
-export function SiteIntel({ id, row }: { id: string; row: Row }) {
+export function SiteIntel({ id, row, canRefresh = true }: { id: string; row: Row; canRefresh?: boolean }) {
   const d = row?.data as SiteIntelData | undefined;
   const has = d && d.host;
 
@@ -25,7 +25,7 @@ export function SiteIntel({ id, row }: { id: string; row: Row }) {
         <span className="dim" style={{ fontSize: 12 }}>
           {has ? `gathered ${ago(row!.fetchedAt)} · approximate, from public DNS / RDAP / headers` : row?.error ? `last attempt failed: ${row.error}` : "not gathered yet"}
         </span>
-        <span style={{ marginLeft: "auto" }}><IntelRefresh id={id} auto={!row} /></span>
+        {canRefresh && <span style={{ marginLeft: "auto" }}><IntelRefresh id={id} auto={!row} /></span>}
       </div>
 
       {!has ? (

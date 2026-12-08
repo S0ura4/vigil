@@ -8,9 +8,9 @@ import { getSql, type UserRole } from "@vigil/db";
 export type AuthUser = { id: string; username: string; name: string | null; role: UserRole; disabled: boolean; sessionVersion: number };
 export const ROLES: UserRole[] = ["admin", "editor", "viewer"];
 export const ROLE_INFO: Record<UserRole, string> = {
-  admin: "Everything, including managing users",
-  editor: "Add and change monitors, recipients and the CVE watchlist",
-  viewer: "Read-only",
+  admin: "Sees and manages every site and user",
+  editor: "Adds and manages their own sites and alert recipients; can edit sites shared with edit rights",
+  viewer: "Read-only: sees only sites shared with them"
 };
 
 const TTL_MS = 10_000;
@@ -43,6 +43,8 @@ export function allowed(role: UserRole, method: string, pathname: string): boole
   const isUsers = pathname === "/users" || pathname.startsWith("/users/") || pathname.startsWith("/api/users");
   if (isUsers) return role === "admin";
   if (pathname.startsWith("/api/account/") || pathname === "/api/auth/logout") return true;
+  // The CVE watchlist is shared by everyone, so only admins change it.
+  if (pathname.startsWith("/api/cve/watchlist") && method !== "GET" && method !== "HEAD") return role === "admin";
   const reading = method === "GET" || method === "HEAD";
   if (reading) return true;
   return role === "admin" || role === "editor";

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { currentUser } from "@/lib/auth";
 import { monitors } from "@vigil/db";
 import { db } from "@/lib/db";
 import { listMonitors } from "@/lib/queries";
@@ -6,8 +7,10 @@ import { refreshIntel } from "@vigil/db/intel";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  return NextResponse.json(await listMonitors());
+export async function GET(req: Request) {
+  const me = await currentUser(req.headers);
+  if (!me) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  return NextResponse.json(await listMonitors(me));
 }
 
 /**
@@ -39,6 +42,8 @@ function parseLine(line: string): { name: string; url: string; cleaned: boolean 
 }
 
 export async function POST(req: Request) {
+  const me = await currentUser(req.headers);
+  if (!me) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const body = await req.json().catch(() => null);
   const lines: string[] = Array.isArray(body?.lines) ? body.lines : typeof body?.url === "string" ? [body.url] : [];
   if (!lines.length) return NextResponse.json({ error: "No URLs given" }, { status: 400 });
@@ -55,7 +60,7 @@ export async function POST(req: Request) {
 
   const rows = await db()
     .insert(monitors)
-    .values(parsed.map(({ p }) => ({ name: p!.name, url: p!.url, intervalSec, expectedCodes, tags, method })))
+    .values(parsed.map(({ p }) => ({ name: p!.name, url: p!.url, intervalSec, expectedCodes, tags, method, ownerId: me.id })))
     .returning({ id: monitors.id });
 
   // Gather Extras (DNS / CDN / hosting) in the background so the monitor page has them on first open.

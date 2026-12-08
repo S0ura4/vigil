@@ -10,12 +10,19 @@ import { SiteIntel } from "@/components/SiteIntel";
 import { eq } from "drizzle-orm";
 import { siteIntel } from "@vigil/db";
 import { db } from "@/lib/db";
+import { headers } from "next/headers";
+import { currentUser } from "@/lib/auth";
+import { monitorAccess } from "@/lib/access";
+import { SharePanel } from "@/components/SharePanel";
 
 export const dynamic = "force-dynamic";
 
 export default async function MonitorPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const me = await currentUser(await headers());
+  const access = me ? await monitorAccess(me, id) : null;
+  if (!access?.view) notFound(); // also hides that the site exists
   const m = await monitorDetail(id);
   if (!m) notFound();
   const [intel] = await db().select().from(siteIntel).where(eq(siteIntel.monitorId, m.id));
@@ -33,9 +40,10 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
             <span className={`dot ${status}`} /> {m.name}
           </h1>
           <p className="mono" style={{ fontSize: 13 }}>{m.method} {m.url} · every {m.intervalSec}s</p>
-          <TagEditor id={m.id} tags={m.tags ?? []} />
+          {access.edit ? <TagEditor id={m.id} tags={m.tags ?? []} /> : m.tags?.length ? <div className="tags">{m.tags.map((t) => <span key={t} className="chip">#{t}</span>)}</div> : null}
+          {!access.owner && <p className="dim" style={{ fontSize: 12, marginTop: 6 }}>{access.sharedEdit === null ? "Admin view" : access.sharedEdit ? "Shared with you · you can edit" : "Shared with you · view only"}</p>}
         </div>
-        <MonitorActions id={m.id} paused={m.paused} />
+        {access.edit && <MonitorActions id={m.id} paused={m.paused} canDelete={access.manage} />}
       </div>
 
       <div className="kpis">
@@ -76,7 +84,9 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
         </div>
       </div>
 
-      <SiteIntel id={m.id} row={intel ?? null} />
+      <SiteIntel id={m.id} row={intel ?? null} canRefresh={access.edit} />
+
+      {access.manage && <SharePanel id={m.id} />}
 
       <div className="split">
         <div className="card">

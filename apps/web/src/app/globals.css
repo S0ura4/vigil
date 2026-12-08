@@ -608,3 +608,10 @@ body { color: var(--text); line-height: 1.55; letter-spacing: 0.005em; }
   .side:hover, .side:focus-within { box-shadow: var(--glass-hi), var(--glass-shadow); }
 }
 @media (min-width: 901px) and (prefers-reduced-motion: reduce) { .shell { transition: none; } }
+/* v0.7 ownership / sharing */
+.owner-tag { color: var(--text-3); font-family: var(--font); }
+.share-form { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.share-form .input { flex: 1 1 220px; height: 34px; }
+.share-check { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--text-2); white-space: nowrap; }
+.share-list { display: grid; gap: 6px; margin-top: 12px; }
+.share-row { display: flex; gap: 8px; align-items: center; padding: var(--pad-tight); border: 1px solid var(--glass-line); border-radius: 12px; background: var(--glass-fill); flex-wrap: wrap; }

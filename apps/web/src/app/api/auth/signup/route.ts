@@ -4,7 +4,7 @@ import { hashPassword, passwordProblem } from "@vigil/db/password";
 import { USERNAME_RE } from "@/lib/users";
 
 /*
- * Self sign-up. New accounts are viewers and start DISABLED ("awaiting approval"): an admin approves them
+ * Self sign-up. New accounts are editors (they can add their OWN private sites) and start DISABLED ("awaiting approval"): an admin approves them
  * on the Users page. That keeps a public sign-up form from exposing monitoring/security data to strangers.
  * Brake: 5 sign-ups per IP per hour.
  */
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
   hits.set(ip, { n: cur.n + 1, since: cur.since });
   const rows = await getSql()`
     INSERT INTO users (username, name, role, disabled, password_hash)
-    VALUES (${username}, ${name}, 'viewer', true, ${await hashPassword(password)})
+    VALUES (${username}, ${name}, 'editor', true, ${await hashPassword(password)})
     ON CONFLICT (username) DO NOTHING RETURNING id`;
   if (!rows.length) return back(req, "/signup?error=taken");
   console.log(`[audit] ${new Date().toISOString()} signup username=${username} ip=${ip} (awaiting approval)`);
