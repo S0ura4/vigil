@@ -54,7 +54,7 @@ Your CEO does not need to know that the UAT checkout page returned a 502 at 4 p.
 
 ## Keep checking, even when nobody is listening
 
-A site with every recipient switched off still gets checked every 30 seconds and still keeps its history. When someone asks "how long has UAT been flaky?", the answer is on the site's page: uptime for 24 hours, 7, 30 and 90 days, plus every incident with its duration.
+A site with every recipient switched off is still watched around the clock and still keeps its history. When someone asks "how long has UAT been flaky?", the answer is on the site's page: uptime for 24 hours, 7, 30 and 90 days, plus every incident with its duration.
 
 ## Pause, don't delete
 

@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Vigil · a calm eye on every site you run",
-  description: "Uptime checks every 30 seconds, plain-English errors, upstream status and CVE watch, with alerts that reach the right people.",
+  description: "Round-the-clock uptime monitoring, plain-English errors, upstream status and CVE watch, with alerts that reach the right people.",
 };
 
 /* Case studies: how teams like these use Vigil. Built from real features, no invented customers. */
@@ -17,7 +17,7 @@ const CASES = [
   { tag: "agency", label: "Agency", img: "cs-agency", title: "A web agency watching every client's prod and UAT",
     body: "Dozens of client sites on one board, tagged client · prod and client · uat. Each site's alerts go only to the people who care about it, so nobody gets spammed with a site that isn't theirs." },
   { tag: "commerce", label: "E-commerce", img: "cs-shop", title: "A storefront that hears about a 502 before shoppers do",
-    body: "Checked every 30 seconds. The alert says what broke in plain English (\"the origin server returned 502\"), not just a status code, and a second email lands the moment checkout is back." },
+    body: "Watched around the clock. The alert says what broke in plain English (\"the origin server returned 502\"), not just a status code, and a second email lands the moment checkout is back." },
   { tag: "infra", label: "Infrastructure", img: "cs-infra", title: "Telling \"our server\" apart from \"Cloudflare's bad day\"",
     body: "Upstream status for Cloudflare, Google, Microsoft and DigitalOcean sits next to your own sites, and Cloudflare 52x errors are labelled as such. You know whose problem it is before you open a terminal." },
   { tag: "solo", label: "Freelance", img: "cs-solo", title: "One developer, personal projects, zero noise",
@@ -44,15 +44,15 @@ export default async function Welcome() {
         <div className="l-hero-text">
           <span className="l-tag"><i className="l-pulse" /> Uptime · Upstream · CVE watch</span>
           <h1 className="l-display">Keep a <em>calm eye</em> on every site you run.</h1>
-          <p className="l-lead">Vigil checks your sites every 30 seconds, tells you <em>why</em> something broke in plain English, and emails exactly the people who need to know. Then it tells them again when it&apos;s fixed.</p>
+          <p className="l-lead">Vigil keeps watch over your sites around the clock, tells you <em>why</em> something broke in plain English, and emails exactly the people who need to know. Then it tells them again when it&apos;s fixed.</p>
           <div className="l-actions">
             <a href="/signup" className="l-btn l-btn-accent l-btn-lg">Start watching</a>
             <a href="/check" className="l-btn l-btn-ghost l-btn-lg">Check a site now</a>
           </div>
           <ul className="l-facts">
-            <li><b>30s</b> check interval</li>
+            <li><b>&lt;2 min</b> from outage to inbox</li>
             <li><b>90 days</b> of history</li>
-            <li><b>1</b> check per domain, however many owners</li>
+            <li><b>One</b> source of truth for every shared site</li>
           </ul>
         </div>
 
@@ -107,7 +107,7 @@ export default async function Welcome() {
         </div>
         <div className="l-trio">
           {[
-            { img: "uptime", t: "Your sites", d: "HTTP checks every 30 seconds with status code, response time and a 24-hour strip of every result. Every failure gets its own case (404, 403, bot challenge, 429, 503, timeout, DNS, TLS…) in plain English." },
+            { img: "uptime", t: "Your sites", d: "Round-the-clock HTTP checks with status code, response time and a 24-hour strip of every result. Every failure gets its own case (404, 403, bot challenge, 429, 503, timeout, DNS, TLS…) in plain English." },
             { img: "upstream", t: "Your providers", d: "Cloudflare, Google Workspace, Google Cloud, Microsoft (Teams, Outlook, 365) and DigitalOcean, polled from their public status pages and shown beside your own sites." },
             { img: "cve", t: "Your stack", d: "A CVE watchlist for the software you run, with known-exploited flags and exploit-probability scores, so you patch what matters first." },
           ].map((f) => (
@@ -123,7 +123,7 @@ export default async function Welcome() {
       <section className="l-section l-wrap l-rows">
         {[
           { img: "alerts", k: "Alerts", t: <>Emails people <em>actually read</em></>, d: "A clear headline, what we saw, the last 30 checks and a button straight to the site. A reminder while it stays down, a \"back up\" email when it recovers, and a bell and toast in the app so nothing slips by. There's even a reaction GIF to soften the blow.", list: ["Down, still-down and back-up emails", "Plain-English cause plus the raw evidence", "Send yourself a test email any time"] },
-          { img: "team", k: "Ownership", t: <>One site, <em>many owners</em>, one check</>, d: "When two people add the same domain, Vigil keeps one monitor and makes them co-owners. It's checked once, everyone sees the same history, and each owner's people get the alert.", list: ["Private by default, share by username", "Switch recipients off per site", "Admins see who owns what"] },
+          { img: "team", k: "Ownership", t: <>One site, <em>many owners</em>, one source of truth</>, d: "When two people add the same domain, Vigil makes them co-owners of a single monitor: one shared history everyone can trust, no duplicate traffic hitting the site, and each owner's people still get the alert.", list: ["Private by default, share by username", "Switch recipients off per site", "Admins see who owns what"] },
           { img: "history", k: "History", t: <>History that <em>doesn&apos;t eat your disk</em></>, d: "Raw checks are kept for 48 hours, then rolled up into one daily snapshot per site: uptime, p50/p95 latency, status codes and the errors seen. Ninety days of trends in a few kilobytes.", list: ["24h, 7d, 30d and 90d uptime", "Incident timeline with durations", "Delivery log for every email sent"] },
         ].map((r, i) => (
           <div key={r.k} className={`l-row ${i % 2 ? "flip" : ""} l-reveal`}>
@@ -167,11 +167,11 @@ export default async function Welcome() {
           <div className="l-backoff-text">
             <span className="l-kicker">Gentle on struggling servers</span>
             <h3>Checks back off while a site is down</h3>
-            <p>An outage is confirmed at full speed. After that, Vigil stops piling load onto a server that&apos;s already struggling: the wait doubles with each failure (up to 5 minutes for timeouts, 15 for rate limits and bot walls) and Retry-After is respected. The moment the site answers, checks return to every 30 seconds.</p>
+            <p>An outage is confirmed at full speed. After that, Vigil stops piling load onto a server that&apos;s already struggling: the wait doubles with each failure (up to 5 minutes for timeouts, 15 for rate limits and bot walls) and Retry-After is respected. The moment the site answers, checks return to full speed.</p>
           </div>
           <ol className="l-backoff-steps" aria-label="Example: a site timing out">
-            <li><b>30s</b><span>failure 1</span></li><li><b>30s</b><span>failure 2</span></li><li><b>1m</b><span>confirmed down</span></li>
-            <li><b>2m</b><span>still down</span></li><li><b>4m</b><span>still down</span></li><li><b>5m</b><span>cap</span></li><li className="ok"><b>30s</b><span>back up</span></li>
+            <li><b>1×</b><span>failure 1</span></li><li><b>1×</b><span>failure 2</span></li><li><b>2×</b><span>confirmed down</span></li>
+            <li><b>4×</b><span>still down</span></li><li><b>8×</b><span>still down</span></li><li><b>Max</b><span>cap</span></li><li className="ok"><b>1×</b><span>back up</span></li>
           </ol>
         </div>
       </section>

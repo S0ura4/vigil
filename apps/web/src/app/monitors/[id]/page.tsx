@@ -58,7 +58,7 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
             <span className={`dot ${status}`} /> {m.name}
           </h1>
           <p className="mono" style={{ fontSize: 13 }}>{m.method} {m.url} · every {m.intervalSec}s</p>
-          {owners.length > 0 && <span className="owner-chip" title="Who added this site. It is checked once; alerts go to every owner.">{owners.length > 1 ? "owners" : "owner"} {owners.map((o) => o.username).join(" · ")}</span>}
+          {owners.length > 0 && <span className="owner-chip" title="Who added this site. Everyone shares one history; alerts go to every owner.">{owners.length > 1 ? "owners" : "owner"} {owners.map((o) => o.username).join(" · ")}</span>}
           {access.edit ? <TagEditor id={m.id} tags={m.tags ?? []} /> : m.tags?.length ? <div className="tags">{m.tags.map((t) => <span key={t} className="chip">{t}</span>)}</div> : null}
           {!access.owner && !access.coOwner && <p className="dim" style={{ fontSize: 12, marginTop: 6 }}>{access.sharedEdit === null ? "Admin view" : access.sharedEdit ? "Shared with you · you can edit" : "Shared with you · view only"}</p>}
         </div>

@@ -44,7 +44,7 @@ export default async function CheckPage({ searchParams }: { searchParams: Promis
           </div>
         )}
         <div className="ck-cta">
-          <div><h3>Want to know the moment it goes down?</h3><p className="l-muted">Vigil checks your sites every 30 seconds and tells the right people, in plain English.</p></div>
+          <div><h3>Want to know the moment it goes down?</h3><p className="l-muted">Vigil keeps watch around the clock and tells the right people the moment something breaks, in plain English.</p></div>
           <a href="/signup" className="l-btn l-btn-accent l-btn-lg">Start watching</a>
         </div>
       </section>
