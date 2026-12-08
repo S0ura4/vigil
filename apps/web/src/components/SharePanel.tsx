@@ -30,8 +30,7 @@ export function SharePanel({ id }: { id: string }) {
 
   return (
     <div className="card section" style={{ marginBottom: 16 }}>
-      <h2>Sharing</h2>
-      <p className="dim" style={{ fontSize: 13, margin: "-6px 0 12px" }}>Only you{rows ? "" : ""} and admins can see this site unless you share it.</p>
+      <p className="dim" style={{ fontSize: 13, margin: "0 0 12px" }}>Only you and admins can see this site unless you share it.</p>
       <form className="share-form" onSubmit={async (e) => { e.preventDefault(); if (await call("POST", { username, canEdit })) setUsername(""); }}>
         <input className="input" placeholder="Username to share with" value={username} onChange={(e) => setUsername(e.target.value)} required autoComplete="off" />
         <label className="share-check"><input type="checkbox" checked={canEdit} onChange={(e) => setCanEdit(e.target.checked)} /> can edit</label>

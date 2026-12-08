@@ -5,6 +5,7 @@ import { H_ACTOR, H_NAME, H_ROLE } from "@/lib/auth";
 import { ImpersonationBar } from "@/components/ImpersonationBar";
 import { GlassBackdrop, LiquidGlass } from "@/components/LiquidGlass";
 import { IconLogout } from "@/components/Icons";
+import { MeMenu } from "@/components/MeMenu";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -44,7 +45,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   <IconLogout className="nav-icon" /><span className="nav-label">Sign out</span>
                 </button>
               </form>
-              <span className="nav-label side-ver">v0.5 · self-hosted</span>
+              {username && <MeMenu username={username} role={role} />}
+              <span className="nav-label side-ver">v0.8 · self-hosted</span>
             </div>
           </LiquidGlass>
           </div>

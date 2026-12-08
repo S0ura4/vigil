@@ -46,81 +46,102 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
         {access.edit && <MonitorActions id={m.id} paused={m.paused} canDelete={access.manage} />}
       </div>
 
-      <div className="kpis">
+      <div className="kpis kpis-4">
         <div className="card kpi"><div className="label">Status</div><div className={`value ${status === "down" ? "bad" : status === "up" ? "ok" : ""}`} style={{ fontSize: 20 }}>{status.toUpperCase()}</div><div className="sub">for {duration(m.state?.lastChangeAt)}</div></div>
         <div className="card kpi"><div className="label">Uptime 24h</div><div className="value">{pct(m.uptime.d1)}</div></div>
         <div className="card kpi"><div className="label">Uptime 7d</div><div className="value">{pct(m.uptime.d7)}</div></div>
         <div className="card kpi"><div className="label">Last response</div><div className="value">{m.state?.lastLatencyMs ?? "—"}<span style={{ fontSize: 13, color: "var(--text-3)" }}> ms</span></div><div className="sub">{ago(m.state?.lastCheckedAt)}</div></div>
-        <div className="card kpi"><div className="label">Category</div><div className={`value ${categoryTone(m.state?.category)}`} style={{ fontSize: 18 }}>{categoryLabel(m.state?.category)}</div><div className="sub">{m.state?.lastStatusCode ?? "no status code"}</div></div>
       </div>
 
-      <div className="split">
-        <div className="card section">
-          <h2>Response time · 24h</h2>
-          <LatencyChart series={m.series} />
+      {status === "down" && m.state?.lastError && (
+        <div className="card section" style={{ borderColor: "rgba(239,107,107,.35)" }}>
+          <h2>Why it is down</h2>
+          <code className="mono" style={{ fontSize: 12, color: "var(--bad)", wordBreak: "break-all" }}>{categoryLabel(m.state.category)}{m.state.lastStatusCode ? ` (${m.state.lastStatusCode})` : ""} · {m.state.lastError}</code>
         </div>
-        <div className="card section">
-          <h2>Responses · 24h</h2>
-          <div className="codes">
-            {m.codes.map((c) => {
-              const n = Number(c.code);
-              const color = !Number.isNaN(n) && n < 400 ? "var(--ok)" : !Number.isNaN(n) && n < 500 ? "var(--warn)" : "var(--bad)";
-              return (
-                <div className="row" key={c.code}>
-                  <span className="mono">{Number.isNaN(n) ? categoryLabel(c.code) : c.code}</span>
-                  <div className="track"><div className="fill" style={{ width: `${(c.n / totalCodes) * 100}%`, background: color }} /></div>
-                  <span className="mono" style={{ textAlign: "right", color: "var(--text-2)" }}>{c.n}</span>
-                </div>
-              );
-            })}
-            {m.codes.length === 0 && <span style={{ color: "var(--text-3)" }}>No checks yet.</span>}
+      )}
+
+      <div className="card section">
+        <h2>Response time · 24h</h2>
+        <LatencyChart series={m.series} />
+      </div>
+
+      {/* Detail on demand: closed by default so the page reads at a glance. */}
+      <div className="disclosures">
+        <details className="card disclosure">
+          <summary><span className="disc-title">Recent checks</span><span className="disc-meta">last {m.recent.length} checks · response codes</span></summary>
+          <div className="disclosure-body split">
+            <div>
+              <h3 className="disc-h">Responses · 24h</h3>
+              <div className="codes">
+                {m.codes.map((c) => {
+                  const n = Number(c.code);
+                  const color = !Number.isNaN(n) && n < 400 ? "var(--ok)" : !Number.isNaN(n) && n < 500 ? "var(--warn)" : "var(--bad)";
+                  return (
+                    <div className="row" key={c.code}>
+                      <span className="mono">{Number.isNaN(n) ? categoryLabel(c.code) : c.code}</span>
+                      <div className="track"><div className="fill" style={{ width: `${(c.n / totalCodes) * 100}%`, background: color }} /></div>
+                      <span className="mono" style={{ textAlign: "right", color: "var(--text-2)" }}>{c.n}</span>
+                    </div>
+                  );
+                })}
+                {m.codes.length === 0 && <span style={{ color: "var(--text-3)" }}>No checks yet.</span>}
+              </div>
+              {m.state?.lastError && status !== "down" && (
+                <>
+                  <h3 className="disc-h" style={{ marginTop: 18 }}>Last error</h3>
+                  <code className="mono" style={{ fontSize: 12, color: "var(--bad)", wordBreak: "break-all" }}>{m.state.lastError}</code>
+                </>
+              )}
+            </div>
+            <div className="table-wrap">
+              <table className="table compact">
+                <thead><tr><th>Time</th><th>Result</th><th>Code</th><th style={{ textAlign: "right" }}>ms</th></tr></thead>
+                <tbody>
+                  {m.recent.map((c) => (
+                    <tr key={c.id}>
+                      <td className="mono" style={{ color: "var(--text-2)" }}>{new Date(c.checkedAt).toLocaleTimeString("en-GB")}</td>
+                      <td><span className={`pill ${categoryTone(c.category)}`}>{categoryLabel(c.category)}</span></td>
+                      <td className="mono">{c.statusCode ?? "—"}</td>
+                      <td className="mono" style={{ textAlign: "right" }}>{c.latencyMs}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-          {m.state?.lastError && (
-            <>
-              <h2 style={{ marginTop: 20 }}>Last error</h2>
-              <code className="mono" style={{ fontSize: 12, color: "var(--bad)", wordBreak: "break-all" }}>{m.state.lastError}</code>
-            </>
-          )}
-        </div>
-      </div>
+        </details>
 
-      <SiteIntel id={m.id} row={intel ?? null} canRefresh={access.edit} />
-
-      {access.manage && <SharePanel id={m.id} />}
-
-      <div className="split">
-        <div className="card">
-          <table className="table">
-            <thead><tr><th>Time</th><th>Result</th><th>Code</th><th style={{ textAlign: "right" }}>ms</th></tr></thead>
-            <tbody>
-              {m.recent.map((c) => (
-                <tr key={c.id}>
-                  <td className="mono" style={{ color: "var(--text-2)" }}>{new Date(c.checkedAt).toLocaleTimeString("en-GB")}</td>
-                  <td><span className={`pill ${categoryTone(c.category)}`}>{categoryLabel(c.category)}</span></td>
-                  <td className="mono">{c.statusCode ?? "—"}</td>
-                  <td className="mono" style={{ textAlign: "right" }}>{c.latencyMs}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="card section">
-          <h2>Incidents</h2>
-          {m.incidents.length === 0 && <span style={{ color: "var(--text-3)" }}>No incidents recorded.</span>}
-          <div style={{ display: "grid", gap: 10 }}>
-            {m.incidents.map((i) => (
-              <div key={i.id} style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                <span className={`dot ${i.endedAt ? "unknown" : "down"}`} />
-                <div>
-                  <div>{categoryLabel(i.category)} {i.statusCode ? <span className="mono">({i.statusCode})</span> : null}</div>
-                  <div style={{ color: "var(--text-3)", fontSize: 12 }}>
-                    {new Date(i.startedAt).toLocaleString("en-GB")} · {i.endedAt ? duration(i.startedAt, i.endedAt) : `ongoing ${duration(i.startedAt)}`}
+        <details className="card disclosure" open={m.incidents.some((i) => !i.endedAt)}>
+          <summary><span className="disc-title">Incidents</span><span className="disc-meta">{m.incidents.length ? `${m.incidents.length} recorded${m.incidents.some((i) => !i.endedAt) ? " · 1 ongoing" : ""}` : "none recorded"}</span></summary>
+          <div className="disclosure-body">
+            {m.incidents.length === 0 && <span style={{ color: "var(--text-3)" }}>No incidents recorded.</span>}
+            <div style={{ display: "grid", gap: 10 }}>
+              {m.incidents.map((i) => (
+                <div key={i.id} style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                  <span className={`dot ${i.endedAt ? "unknown" : "down"}`} />
+                  <div>
+                    <div>{categoryLabel(i.category)} {i.statusCode ? <span className="mono">({i.statusCode})</span> : null}</div>
+                    <div style={{ color: "var(--text-3)", fontSize: 12 }}>
+                      {new Date(i.startedAt).toLocaleString("en-GB")} · {i.endedAt ? duration(i.startedAt, i.endedAt) : `ongoing ${duration(i.startedAt)}`}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
+        </details>
+
+        <details className="card disclosure">
+          <summary><span className="disc-title">Site details</span><span className="disc-meta">DNS, CDN, hosting, TLS, domain</span></summary>
+          <div className="disclosure-body"><SiteIntel id={m.id} row={intel ?? null} canRefresh={access.edit} /></div>
+        </details>
+
+        {access.manage && (
+          <details className="card disclosure">
+            <summary><span className="disc-title">Sharing</span><span className="disc-meta">who else can see this site</span></summary>
+            <div className="disclosure-body"><SharePanel id={m.id} /></div>
+          </details>
+        )}
       </div>
     </>
   );
