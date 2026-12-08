@@ -251,6 +251,15 @@ export const monitorShares = pgTable("monitor_shares", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.monitorId, t.userId] }), index("monitor_shares_user_idx").on(t.userId)]);
 
+// Per-site opt-out: this address gets no alerts for this site (everyone else's sites are unaffected).
+// Keyed by lower-cased email so it holds whichever owner's list the address is on.
+export const monitorRecipientMutes = pgTable("monitor_recipient_mutes", {
+  monitorId: uuid("monitor_id").notNull().references(() => monitors.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  mutedBy: uuid("muted_by").references((): AnyPgColumn => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.monitorId, t.email] })]);
+
 /**
  * One row per site per UTC day, rolled up from raw checks before they are deleted (raw is kept ~48h).
  * Kept HISTORY_RETENTION_DAYS (default 90).

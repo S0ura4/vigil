@@ -14,6 +14,7 @@ import { getSql } from "@vigil/db";
 import { headers } from "next/headers";
 import { currentUser } from "@/lib/auth";
 import { monitorAccess } from "@/lib/access";
+import { SiteRecipients } from "@/components/SiteRecipients";
 import { SharePanel } from "@/components/SharePanel";
 import { CheckTimeline, HourStrip } from "@/components/CheckTimeline";
 import { explain } from "@vigil/db/explain";
@@ -30,6 +31,15 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
   const m = await monitorDetail(id);
   if (!m) notFound();
   const [intel] = await db().select().from(siteIntel).where(eq(siteIntel.monitorId, m.id));
+  const [[recip], [{ n: shareCount }]] = await Promise.all([
+    getSql()<Array<{ total: number; muted: number }>>`
+      WITH owners AS (SELECT owner_id AS uid FROM monitors WHERE id = ${m.id} AND owner_id IS NOT NULL
+                      UNION SELECT user_id FROM monitor_shares WHERE monitor_id = ${m.id} AND co_owner),
+           e AS (SELECT DISTINCT lower(r.email) AS email FROM recipients r JOIN owners o ON o.uid = r.owner_id WHERE r.active)
+      SELECT count(*)::int AS total,
+             count(*) FILTER (WHERE email IN (SELECT email FROM monitor_recipient_mutes WHERE monitor_id = ${m.id}))::int AS muted FROM e`,
+    getSql()<Array<{ n: number }>>`SELECT count(*)::int AS n FROM monitor_shares WHERE monitor_id = ${m.id} AND NOT co_owner`,
+  ]);
   const owners = me?.role === "admin"
     ? await getSql()<Array<{ username: string; co: boolean }>>`
         SELECT u.username, false AS co FROM monitors mm JOIN users u ON u.id = mm.owner_id WHERE mm.id = ${m.id}
@@ -116,10 +126,22 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
           <div className="disclosure-body"><SiteIntel id={m.id} row={intel ?? null} canRefresh={access.edit} /></div>
         </details>
 
-        {access.manage && (
+        {(access.manage || (access.coOwner && me?.role !== "viewer")) && (
           <details className="card disclosure">
-            <summary><span className="disc-title">Sharing</span><span className="disc-meta">who else can see this site</span></summary>
-            <div className="disclosure-body"><SharePanel id={m.id} /></div>
+            <summary>
+              <span className="disc-title">Alerts &amp; sharing</span>
+              <span className="disc-meta">{recip.total ? `${recip.total - recip.muted} of ${recip.total} recipients get emails` : "no recipients yet"}{shareCount ? ` · shared with ${shareCount}` : ""}</span>
+            </summary>
+            <div className="disclosure-body">
+              <h3 className="sub-h">Who gets emails</h3>
+              <SiteRecipients id={m.id} showLists={owners.length > 1 || me?.role === "admin"} />
+              {access.manage && (
+                <>
+                  <h3 className="sub-h" style={{ marginTop: 22 }}>Who can see this site</h3>
+                  <SharePanel id={m.id} />
+                </>
+              )}
+            </div>
           </details>
         )}
       </div>

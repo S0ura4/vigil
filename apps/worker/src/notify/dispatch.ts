@@ -29,6 +29,13 @@ export type Alert = {
  *  - Everything else (upstream outages, tests) and sites with no owner: admins' recipients.
  */
 export async function recipientsFor(db: Db, monitorId?: string): Promise<string[]> {
+  const all = await baseRecipients(db, monitorId);
+  if (!monitorId || !all.length) return all;
+  const muted = new Set(((await db.execute(sql`SELECT email FROM monitor_recipient_mutes WHERE monitor_id = ${monitorId}`)) as unknown as Array<{ email: string }>).map((r) => r.email));
+  return all.filter((e) => !muted.has(e.toLowerCase()));
+}
+
+async function baseRecipients(db: Db, monitorId?: string): Promise<string[]> {
   if (monitorId) {
     const groups = await db.select({ g: monitorGroups.groupId }).from(monitorGroups).where(eq(monitorGroups.monitorId, monitorId));
     if (groups.length) {
