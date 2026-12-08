@@ -431,3 +431,9 @@ body:has(.landing) .main { padding: 0 !important; max-width: none !important; }
   .ck-intro { grid-template-columns: 1fr; }
   .ck-cta .l-btn { width: 100%; }
 }
+
+/* "Try:" row: breathing room under the search pill, aligned with the typed text */
+.l-lookup-ex { padding-left: 22px; gap: 10px; }
+.l-lookup-sec .l-lookup-form { margin-top: 8px; }
+.l-lookup-sec .l-lookup-ex { margin-top: 20px; }
+@media (max-width: 640px) { .l-lookup-ex { padding-left: 4px; } .l-lookup-sec .l-lookup-ex { margin-top: 16px; } }
