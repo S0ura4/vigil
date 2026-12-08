@@ -29,8 +29,10 @@ export default async function AlertsPage() {
          OR a.requested_by = ${me.id}
          OR m.owner_id = ${me.id}
          OR EXISTS (SELECT 1 FROM monitor_shares s WHERE s.monitor_id = a.monitor_id AND s.user_id = ${me.id})
-      ORDER BY a.at DESC LIMIT 100`,
+      ORDER BY a.at DESC LIMIT 400`,
   ]);
+  const real = log.filter((r) => r.kind !== "test").slice(0, 100);
+  const tests = log.filter((r) => r.kind === "test").slice(0, 100);
   const tz = alertTz();
   const when = (d: string) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(d));
   const sender = me.role === "admin" ? (process.env.SMTP_HOST ? `${process.env.SMTP_FROM || process.env.SMTP_USER} via ${process.env.SMTP_HOST}:${process.env.SMTP_PORT ?? 587}` : process.env.GRAPH_SENDER ? `${process.env.GRAPH_SENDER} via Microsoft Graph` : "not configured") : null;
@@ -50,14 +52,33 @@ export default async function AlertsPage() {
         canSend={me.role !== "viewer"}
       />
 
-      <div className="card section" style={{ marginTop: "var(--gap)" }}>
-        <h2>Delivery log</h2>
-        <p className="dim" style={{ fontSize: 13, margin: "-4px 0 12px" }}>Last 100 sends, newest first, times in {tz}. Kept for 90 days.</p>
+      {/* Two collapsed logs: real alerts vs. test sends. The summary line says whether anything needs a look. */}
+      <div className="disclosures" style={{ marginTop: "var(--gap)" }}>
+        <LogSection title="Real alerts" hint="down / still down / back up / upstream" rows={real} when={when} />
+        <LogSection title="Test emails" hint="sent from this page" rows={tests} when={when} />
+      </div>
+      <p className="dim" style={{ fontSize: 12, margin: "8px 2px 0" }}>Last 100 of each, newest first, times in {tz}. Kept for 90 days.</p>
+    </>
+  );
+}
+
+function LogSection({ title, hint, rows, when }: { title: string; hint: string; rows: LogRow[]; when: (d: string) => string }) {
+  const failed = rows.filter((r) => !r.ok).length;
+  return (
+    <details className="card disclosure">
+      <summary>
+        <span className="disc-title">{title}</span>
+        <span className="disc-meta">
+          {rows.length ? `${rows.length} sent · last ${when(rows[0].at)}` : `nothing yet · ${hint}`}
+        </span>
+        {failed > 0 && <span className="pill bad" style={{ marginLeft: "auto" }}>{failed} failed</span>}
+      </summary>
+      <div className="disclosure-body">
         <div className="table-wrap">
           <table className="table log-table">
             <thead><tr><th>When</th><th>Email</th><th>To</th><th>Result</th></tr></thead>
             <tbody>
-              {log.map((r) => (
+              {rows.map((r) => (
                 <tr key={r.id}>
                   <td className="mono" style={{ whiteSpace: "nowrap", color: "var(--text-2)" }}>{when(r.at)}</td>
                   <td>
@@ -72,11 +93,11 @@ export default async function AlertsPage() {
                   </td>
                 </tr>
               ))}
-              {log.length === 0 && <tr><td colSpan={4} className="empty">Nothing sent yet.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={4} className="empty">Nothing sent yet.</td></tr>}
             </tbody>
           </table>
         </div>
       </div>
-    </>
+    </details>
   );
 }
