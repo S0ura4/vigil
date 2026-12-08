@@ -878,3 +878,29 @@ body { color: var(--text); line-height: 1.55; letter-spacing: 0.005em; }
 .chart-card h2 { margin-bottom: 6px; font-size: 13px; }
 .chart-card svg { max-height: 190px; }
 @media (max-width: 900px) { .chart-card svg { max-height: none; } }
+/* v0.16 delivery log: pager + phone layout */
+.pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; font-size: 13px; }
+.pager .btn[aria-disabled] { opacity: .35; pointer-events: none; }
+.log-when { white-space: nowrap; color: var(--text-2); }
+.log-to { font-size: 13px; }
+@media (max-width: 700px) {
+  .log-table, .log-table tbody { display: block; width: 100%; min-width: 0 !important; }
+  .disclosure, .disclosure-body { min-width: 0; max-width: 100%; }
+  .log-table thead { display: none; }
+  /* One column: subject, then "time · to", then result. Nothing may be wider than the screen. */
+  .log-table tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 12px 2px; border-bottom: 1px solid var(--glass-line); min-width: 0; }
+  .log-table tr:last-child { border-bottom: 0; }
+  .log-table td { display: block; padding: 0; border: 0; min-width: 0; }
+  .log-table .log-email { order: 1; flex: 1 1 100%; }
+  .log-table .log-subj { overflow-wrap: anywhere; }
+  .log-table .log-when { order: 2; font-size: 11px; color: var(--text-3); }
+  .log-table .log-to { order: 3; font-size: 11px; color: var(--text-3); overflow-wrap: anywhere; }
+  .log-table .log-to::before { content: "→ "; }
+  .log-table .log-result { order: 4; flex: 1 1 100%; display: block; text-align: left; }
+  .log-table .log-detail { display: none; }
+  .log-table .log-detail.bad { display: block; margin-top: 6px; max-width: none; white-space: normal; overflow-wrap: anywhere; }
+  .log-table .empty { flex: 1 1 100%; }
+  .disclosure .table-wrap { overflow: visible; }
+  .mail-frame { height: 440px !important; }
+  .pager { font-size: 12px; }
+}
