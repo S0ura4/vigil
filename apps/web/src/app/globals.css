@@ -867,3 +867,14 @@ body { color: var(--text); line-height: 1.55; letter-spacing: 0.005em; }
   .statline-link { margin-left: 0; width: 100%; }
   .me-pop { bottom: calc(100% + 18px); }
 }
+/* v0.14 compact detail boards + chart */
+.kpis-sm { gap: 10px; margin-bottom: 12px; }
+.kpis-sm .kpi { padding: 10px 14px; }
+.kpis-sm .kpi .label { font-size: 11px; }
+.kpis-sm .kpi .value { font-size: 18px; margin-top: 2px; }
+.kpis-sm .kpi .sub { font-size: 11px; margin-top: 0; }
+.kpis-sm .unit { font-size: 12px; color: var(--text-3); }
+.chart-card { padding: 12px 16px; }
+.chart-card h2 { margin-bottom: 6px; font-size: 13px; }
+.chart-card svg { max-height: 190px; }
+@media (max-width: 900px) { .chart-card svg { max-height: none; } }

@@ -6,7 +6,6 @@ import { listMonitors } from "@/lib/queries";
 import { refreshIntel } from "@vigil/db/intel";
 import { urlKey } from "@vigil/db/urlkey";
 import { getSql } from "@vigil/db";
-import { monitorScope } from "@/lib/access";
 import { sql } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
@@ -76,7 +75,10 @@ export async function POST(req: Request) {
         SELECT id, name, url_key, false AS visible FROM monitors WHERE url_key IN ${getSql()(keys)}`
     : [];
   if (existing.length) {
-    const vis = new Set(((await db().execute(sql`SELECT id FROM monitors WHERE id IN (${sql.join(existing.map((e) => sql`${e.id}`), sql`, `)}) AND ${monitorScope(me)}`)) as unknown as Array<{ id: string }>).map((r) => r.id));
+    // Yours = you own it or co-own it. Seeing it (admin, or shared view) doesn't count: adding it makes you a co-owner.
+    const vis = new Set(((await db().execute(sql`
+      SELECT id FROM monitors WHERE id IN (${sql.join(existing.map((e) => sql`${e.id}`), sql`, `)})
+        AND (owner_id = ${me.id} OR EXISTS (SELECT 1 FROM monitor_shares s WHERE s.monitor_id = monitors.id AND s.user_id = ${me.id} AND s.co_owner))`)) as unknown as Array<{ id: string }>).map((r) => r.id));
     existing.forEach((e) => (e.visible = vis.has(e.id)));
   }
   const byKey = new Map(existing.map((e) => [e.url_key, e]));

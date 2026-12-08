@@ -55,11 +55,11 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
         {access.edit && <MonitorActions id={m.id} paused={m.paused} canDelete={access.manage || access.coOwner} unlinkOnly={access.coOwner && !access.manage} />}
       </div>
 
-      <div className="kpis kpis-4">
-        <div className="card kpi"><div className="label">Status</div><div className={`value ${status === "down" ? "bad" : status === "up" ? "ok" : ""}`} style={{ fontSize: 20 }}>{status.toUpperCase()}</div><div className="sub">for {duration(m.state?.lastChangeAt)}</div></div>
+      <div className="kpis kpis-4 kpis-sm">
+        <div className="card kpi"><div className="label">Status</div><div className={`value ${status === "down" ? "bad" : status === "up" ? "ok" : ""}`} >{status.toUpperCase()}</div><div className="sub">for {duration(m.state?.lastChangeAt)}</div></div>
         <div className="card kpi"><div className="label">Uptime 24h</div><div className="value">{pct(m.uptime.d1)}</div></div>
         <div className="card kpi"><div className="label">Uptime 7d</div><div className="value">{pct(m.uptime.d7)}</div></div>
-        <div className="card kpi"><div className="label">Last response</div><div className="value">{m.state?.lastLatencyMs ?? "—"}<span style={{ fontSize: 13, color: "var(--text-3)" }}> ms</span></div><div className="sub">{ago(m.state?.lastCheckedAt)}</div></div>
+        <div className="card kpi"><div className="label">Last response</div><div className="value">{m.state?.lastLatencyMs ?? "—"}<span className="unit"> ms</span></div><div className="sub">{ago(m.state?.lastCheckedAt)}</div></div>
       </div>
 
       {status === "down" && m.state?.lastError && (
@@ -70,9 +70,9 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
         </div>
       )}
 
-      <div className="card section">
+      <div className="card section chart-card">
         <h2>Response time · 24h</h2>
-        <LatencyChart series={m.series} />
+        <LatencyChart series={m.series} width={1400} height={170} />
       </div>
 
       {/* Detail on demand: closed by default so the page reads at a glance. */}

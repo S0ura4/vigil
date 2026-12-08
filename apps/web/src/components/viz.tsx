@@ -37,8 +37,8 @@ export function Sparkline({ values, width = 120, height = 28, color = "#9aa3af" 
 }
 
 /** Response-time chart: p95 band + p50 line, with red ticks where checks failed. */
-export function LatencyChart({ series, height = 220 }: { series: Array<{ t: string; p50: number; p95: number; total: number; oks: number }>; height?: number }) {
-  const W = 800, H = height, pad = { l: 44, r: 12, t: 10, b: 24 };
+export function LatencyChart({ series, height = 220, width = 800 }: { series: Array<{ t: string; p50: number; p95: number; total: number; oks: number }>; height?: number; width?: number }) {
+  const W = width, H = height, pad = { l: 44, r: 12, t: 10, b: 24 };
   if (series.length < 2) return <div className="empty" style={{ padding: 40 }}>Not enough data yet — checks are coming in.</div>;
   const t0 = new Date(series[0].t).getTime();
   const t1 = new Date(series[series.length - 1].t).getTime();
