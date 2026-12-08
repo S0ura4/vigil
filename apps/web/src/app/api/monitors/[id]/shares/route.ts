@@ -21,7 +21,7 @@ export async function GET(req: Request, { params }: Ctx) {
   const { no } = await guard(req, id);
   if (no) return no;
   const rows = await getSql()`
-    SELECT s.user_id AS "userId", u.username, u.role, s.can_edit AS "canEdit"
+    SELECT s.user_id AS "userId", u.username, u.role, s.can_edit AS "canEdit", s.co_owner AS "coOwner"
     FROM monitor_shares s JOIN users u ON u.id = s.user_id WHERE s.monitor_id = ${id} ORDER BY u.username`;
   return NextResponse.json(rows);
 }

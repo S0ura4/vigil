@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 
-type Share = { userId: string; username: string; role: string; canEdit: boolean };
+type Share = { userId: string; username: string; role: string; canEdit: boolean; coOwner?: boolean };
 
 /** Owner/admin: share this site with other users by username, view-only or with edit rights. */
 export function SharePanel({ id }: { id: string }) {
@@ -42,7 +42,7 @@ export function SharePanel({ id }: { id: string }) {
         <div className="share-list">
           {rows.map((s) => (
             <div key={s.userId} className="share-row">
-              <b>{s.username}</b> <span className={`pill role-${s.role}`}>{s.role}</span>
+              <b>{s.username}</b> <span className={`pill role-${s.role}`}>{s.role}</span>{s.coOwner && <span className="pill ok">co-owner</span>}
               <select className="select" style={{ width: 130, height: 30, padding: "2px 8px", marginLeft: "auto" }} value={s.canEdit ? "edit" : "view"} disabled={busy}
                 onChange={(e) => call("PATCH", { userId: s.userId, canEdit: e.target.value === "edit" })}>
                 <option value="view">can view</option>

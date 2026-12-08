@@ -12,8 +12,8 @@ import type { AuthUser } from "./auth";
  * Sharing and deleting are owner/admin only.
  */
 
-export type Access = { view: boolean; edit: boolean; manage: boolean; owner: boolean; sharedEdit: boolean | null };
-export const NO_ACCESS: Access = { view: false, edit: false, manage: false, owner: false, sharedEdit: null };
+export type Access = { view: boolean; edit: boolean; manage: boolean; owner: boolean; coOwner: boolean; sharedEdit: boolean | null };
+export const NO_ACCESS: Access = { view: false, edit: false, manage: false, owner: false, coOwner: false, sharedEdit: null };
 
 /** WHERE fragment limiting `monitors` rows to what this user may see. */
 export function monitorScope(u: Pick<AuthUser, "id" | "role">): SQL {
@@ -23,8 +23,8 @@ export function monitorScope(u: Pick<AuthUser, "id" | "role">): SQL {
 
 export async function monitorAccess(u: Pick<AuthUser, "id" | "role">, monitorId: string): Promise<Access> {
   if (!/^[0-9a-f-]{36}$/i.test(monitorId)) return NO_ACCESS;
-  const [row] = await getSql()<Array<{ owner_id: string | null; can_edit: boolean | null }>>`
-    SELECT m.owner_id, s.can_edit
+  const [row] = await getSql()<Array<{ owner_id: string | null; can_edit: boolean | null; co_owner: boolean | null }>>`
+    SELECT m.owner_id, s.can_edit, s.co_owner
     FROM monitors m LEFT JOIN monitor_shares s ON s.monitor_id = m.id AND s.user_id = ${u.id}
     WHERE m.id = ${monitorId}`;
   if (!row) return NO_ACCESS;
@@ -33,12 +33,14 @@ export async function monitorAccess(u: Pick<AuthUser, "id" | "role">, monitorId:
   const shared = row.can_edit !== null;
   if (!admin && !owner && !shared) return NO_ACCESS;
   const canWrite = u.role !== "viewer";
+  const coOwner = row.co_owner === true;
   return {
     view: true,
-    edit: canWrite && (admin || owner || row.can_edit === true),
+    edit: canWrite && (admin || owner || coOwner || row.can_edit === true),
     manage: canWrite && (admin || owner),
     owner,
-    sharedEdit: shared ? row.can_edit : null,
+    coOwner,
+    sharedEdit: shared && !coOwner ? row.can_edit : null,
   };
 }
 

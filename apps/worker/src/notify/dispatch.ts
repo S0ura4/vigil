@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { alertLog, groupMembers, monitorGroups, monitors, recipients, providerStatus, users, type Db } from "@vigil/db";
 import { config, log, mailEnabled, smtpEnabled, telegramEnabled } from "../config";
 import { sendOutlook } from "./graph";
@@ -39,12 +39,15 @@ export async function recipientsFor(db: Db, monitorId?: string): Promise<string[
         .where(and(inArray(groupMembers.groupId, groups.map((x) => x.g)), eq(recipients.active, true)));
       return rows.map((r) => r.email);
     }
+    // The owner's list plus every co-owner's list (people who added the same site themselves).
+    const rows = (await db.execute(sql`
+      SELECT DISTINCT r.email FROM recipients r
+      WHERE r.active AND r.owner_id IN (
+        SELECT owner_id FROM monitors WHERE id = ${monitorId} AND owner_id IS NOT NULL
+        UNION SELECT user_id FROM monitor_shares WHERE monitor_id = ${monitorId} AND co_owner)
+    `)) as unknown as Array<{ email: string }>;
     const [m] = await db.select({ owner: monitors.ownerId }).from(monitors).where(eq(monitors.id, monitorId));
-    if (m?.owner) {
-      const rows = await db.selectDistinct({ email: recipients.email }).from(recipients)
-        .where(and(eq(recipients.ownerId, m.owner), eq(recipients.active, true)));
-      return rows.map((r) => r.email);
-    }
+    if (m?.owner || rows.length) return rows.map((r) => r.email);
   }
   const rows = await db.selectDistinct({ email: recipients.email }).from(recipients)
     .innerJoin(users, eq(users.id, recipients.ownerId))

@@ -785,3 +785,12 @@ body { color: var(--text); line-height: 1.55; letter-spacing: 0.005em; }
 .sort-ghost .sort-tools { opacity: 1; }
 @media (hover: none) { .sort-tools { opacity: 1; transform: none; } .sort-tools button { width: 34px; height: 30px; } }
 @media (prefers-reduced-motion: reduce) { .sort-ghost { transform: none; } }
+/* v0.12 owner tabs on Overview (admins) */
+.owner-tabs { overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; margin-bottom: var(--gap); }
+.owner-tabs::-webkit-scrollbar { display: none; }
+.owner-tabs .tab { flex: none; white-space: nowrap; }
+/* v0.12 site search */
+.site-search { position: relative; display: flex; align-items: center; }
+.site-search svg { position: absolute; left: 12px; color: var(--text-3); pointer-events: none; }
+.site-search .input { width: 100%; height: 40px; padding-left: 36px; padding-right: 92px; }
+.site-search .kbd, .site-search .site-count { position: absolute; right: 12px; font-size: 12px; }

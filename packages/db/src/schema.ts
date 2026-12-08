@@ -36,7 +36,9 @@ export const monitors = pgTable("monitors", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   // Who added it. Private to the owner (+ people it is shared with); admins see all. Deleted owner -> null -> admin takes over.
   ownerId: uuid("owner_id").references((): AnyPgColumn => users.id, { onDelete: "set null" }),
-}, (t) => [index("monitors_owner_idx").on(t.ownerId)]);
+  // Normalised URL (see urlkey.ts). Unique: the same site can't be monitored twice, even under a race.
+  urlKey: text("url_key"),
+}, (t) => [index("monitors_owner_idx").on(t.ownerId), uniqueIndex("monitors_url_key_idx").on(t.urlKey)]);
 
 export const monitorState = pgTable("monitor_state", {
   monitorId: uuid("monitor_id").primaryKey().references(() => monitors.id, { onDelete: "cascade" }),
@@ -243,6 +245,8 @@ export const monitorShares = pgTable("monitor_shares", {
   monitorId: uuid("monitor_id").notNull().references(() => monitors.id, { onDelete: "cascade" }),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   canEdit: boolean("can_edit").notNull().default(false),
+  // Co-owner: this user added the same site themselves; it's theirs too (alerts go to their list as well).
+  coOwner: boolean("co_owner").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.monitorId, t.userId] }), index("monitor_shares_user_idx").on(t.userId)]);
 

@@ -42,10 +42,10 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
             <span className={`dot ${status}`} /> {m.name}
           </h1>
           <p className="mono" style={{ fontSize: 13 }}>{m.method} {m.url} · every {m.intervalSec}s</p>
-          {access.edit ? <TagEditor id={m.id} tags={m.tags ?? []} /> : m.tags?.length ? <div className="tags">{m.tags.map((t) => <span key={t} className="chip">#{t}</span>)}</div> : null}
-          {!access.owner && <p className="dim" style={{ fontSize: 12, marginTop: 6 }}>{access.sharedEdit === null ? "Admin view" : access.sharedEdit ? "Shared with you · you can edit" : "Shared with you · view only"}</p>}
+          {access.edit ? <TagEditor id={m.id} tags={m.tags ?? []} /> : m.tags?.length ? <div className="tags">{m.tags.map((t) => <span key={t} className="chip">{t}</span>)}</div> : null}
+          {!access.owner && !access.coOwner && <p className="dim" style={{ fontSize: 12, marginTop: 6 }}>{access.sharedEdit === null ? "Admin view" : access.sharedEdit ? "Shared with you · you can edit" : "Shared with you · view only"}</p>}
         </div>
-        {access.edit && <MonitorActions id={m.id} paused={m.paused} canDelete={access.manage} />}
+        {access.edit && <MonitorActions id={m.id} paused={m.paused} canDelete={access.manage || access.coOwner} unlinkOnly={access.coOwner && !access.manage} />}
       </div>
 
       <div className="kpis kpis-4">

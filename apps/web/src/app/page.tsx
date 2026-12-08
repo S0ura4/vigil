@@ -13,14 +13,26 @@ export const dynamic = "force-dynamic";
 
 const UP_TONE: Record<string, string> = { none: "ok", minor: "warn", major: "bad", critical: "bad", unknown: "" };
 
-export default async function Overview({ searchParams }: { searchParams: Promise<{ cat?: string; tag?: string }> }) {
-  const { cat, tag } = await searchParams;
+export default async function Overview({ searchParams }: { searchParams: Promise<{ cat?: string; tag?: string; owner?: string }> }) {
+  const { cat, tag, owner } = await searchParams;
   const me = await currentUser(await headers());
   if (!me) return null;
-  const [all, open, ups, pins] = await Promise.all([
+  const [everything, openAll, ups, pins] = await Promise.all([
     listMonitors(me), openIncidents(me), upstream(),
     getSql()<Array<{ monitor_id: string }>>`SELECT monitor_id FROM monitor_pins WHERE user_id = ${me.id} ORDER BY position`,
   ]);
+
+  // Admins land on their own sites; every other user's sites live in that user's tab.
+  const isAdmin = me.role === "admin";
+  const ownersOf = (m: (typeof everything)[number]) => [m.ownerName ?? "unowned", ...m.coOwners];
+  const view = isAdmin && owner && owner !== me.username ? owner : null; // null = my sites
+  const all = !isAdmin ? everything : view ? everything.filter((m) => ownersOf(m).includes(view)) : everything.filter((m) => m.mine || m.sharedWithMe);
+  const inTab = new Set(all.map((m) => m.id));
+  const open = openAll.filter((o) => inTab.has(o.i.monitorId));
+  const ownerTabs = isAdmin
+    ? [...everything.flatMap(ownersOf).filter((n) => n !== me.username).reduce((acc, n) => acc.set(n, (acc.get(n) ?? 0) + 1), new Map<string, number>())].sort((a, b) => a[0].localeCompare(b[0]))
+    : [];
+  const mineCount = isAdmin ? everything.filter((m) => m.mine || m.sharedWithMe).length : all.length;
 
   const active = all.filter((m) => !m.paused);
   const down = active.filter((m) => m.state?.status === "down");
@@ -42,9 +54,10 @@ export default async function Overview({ searchParams }: { searchParams: Promise
     .filter((m) => (!cat || m.state?.category === cat) && (!tag || m.tags.includes(tag)))
     .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 
-  const qs = (k: "cat" | "tag", v?: string) => {
+  const qs = (k: "cat" | "tag" | "owner", v?: string) => {
     const p = new URLSearchParams();
-    const next = { cat, tag, [k]: v };
+    const next = { cat, tag, owner: view ?? undefined, [k]: v };
+    if (next.owner) p.set("owner", next.owner);
     if (next.cat) p.set("cat", next.cat);
     if (next.tag) p.set("tag", next.tag);
     const s = p.toString();
@@ -61,6 +74,15 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         </div>
         {me.role !== "viewer" && <AddMonitors />}
       </div>
+
+      {ownerTabs.length > 0 && (
+        <nav className="tabs owner-tabs" aria-label="Whose sites">
+          <Link className={`tab ${!view ? "on" : ""}`} href="/">My sites <span className="n">{mineCount}</span></Link>
+          {ownerTabs.map(([name, n]) => (
+            <Link key={name} className={`tab ${view === name ? "on" : ""}`} href={`/?owner=${encodeURIComponent(name)}`}>{name} <span className="n">{n}</span></Link>
+          ))}
+        </nav>
+      )}
 
       <div className="kpis">
         <div className="card kpi"><div className="label">Up</div><div className="value ok">{up.length}</div><div className="sub">of {active.length} active</div></div>
@@ -105,7 +127,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         ))}
         {tags.length > 0 && <span style={{ width: 1, height: 18, background: "var(--line)", margin: "0 4px" }} />}
         {tags.map((t) => (
-          <Link key={t} className={`chip ${tag === t ? "on" : ""}`} href={qs("tag", tag === t ? undefined : t)}>#{t}</Link>
+          <Link key={t} className={`chip ${tag === t ? "on" : ""}`} href={qs("tag", tag === t ? undefined : t)}>{t}</Link>
         ))}
       </div>
 
@@ -117,18 +139,20 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         </div>
       ) : (
         <SortableGrid
-          dragEnabled={!cat && !tag}
+          dragEnabled={!cat && !tag && !view}
           initialPinned={pins.map((p) => p.monitor_id)}
           cards={shown.map((m) => {
             const status = m.paused ? "paused" : m.state?.status ?? "unknown";
             const tone = categoryTone(m.state?.category);
-            return { id: m.id, name: m.name, node: (
+            return { id: m.id, name: m.name, search: `${m.name} ${m.url} ${m.tags.join(" ")} ${[m.ownerName, ...m.coOwners].filter(Boolean).join(" ")}`.toLowerCase(), node: (
               <Link key={m.id} href={`/monitors/${m.id}`} className={`card mon ${status === "down" ? "down" : ""}`}>
                 <div className="mon-top">
                   <span className={`dot ${status}`} />
                   <div style={{ minWidth: 0 }}>
                     <div className="mon-name">{m.name}</div>
-                    <div className="mon-host">{host(m.url)}{!m.mine && <span className="owner-tag"> · {me.role === "admin" ? `owner ${m.ownerName ?? "none"}` : `shared by ${m.ownerName ?? "?"}`}</span>}</div>
+                    <div className="mon-host">{host(m.url)}{me.role === "admin"
+                      ? (m.coOwners.length || !m.mine) && <span className="owner-tag"> · {m.coOwners.length ? `owners ${[m.ownerName ?? "none", ...m.coOwners].join(", ")}` : `owner ${m.ownerName ?? "none"}`}</span>
+                      : !m.mine && <span className="owner-tag"> · shared by {m.ownerName ?? "?"}</span>}</div>
                   </div>
                   <div className="mon-right">
                     {m.paused ? <span className="pill">paused</span> : m.state?.category && (

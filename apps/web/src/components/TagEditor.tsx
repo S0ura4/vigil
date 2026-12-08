@@ -28,7 +28,7 @@ export function TagEditor({ id, tags }: { id: string; tags: string[] }) {
   if (!editing) {
     return (
       <div className="tags">
-        {tags.length ? tags.map((t) => <span key={t} className="chip">#{t}</span>) : <span style={{ color: "var(--text-3)", fontSize: 12 }}>No tags</span>}
+        {tags.length ? tags.map((t) => <span key={t} className="chip">{t}</span>) : <span style={{ color: "var(--text-3)", fontSize: 12 }}>No tags</span>}
         <button className="btn tiny" onClick={() => { setText(tags.join(", ")); setEditing(true); }}>Edit tags</button>
       </div>
     );

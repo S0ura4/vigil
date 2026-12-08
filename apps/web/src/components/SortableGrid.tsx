@@ -1,7 +1,7 @@
 "use client";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-type Card = { id: string; name: string; node: ReactNode };
+type Card = { id: string; name: string; search: string; node: ReactNode };
 
 const PinIcon = ({ on }: { on: boolean }) => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -24,6 +24,20 @@ export function SortableGrid({ cards, initialPinned, dragEnabled }: { cards: Car
   const [pinned, setPinned] = useState(() => initialPinned.filter((id) => byId.has(id)));
   const [dragId, setDragId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [q, setQ] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  // "/" jumps to search (unless you're already typing somewhere).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.key === "/" && !/input|textarea|select/i.test(t.tagName) && !t.isContentEditable) { e.preventDefault(); searchRef.current?.focus(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (id: string) => !terms.length || terms.every((t) => byId.get(id)!.search.includes(t));
+  const canDrag = dragEnabled && !terms.length;
   const others = cards.filter((c) => !pinned.includes(c.id)).map((c) => c.id); // keep the server's worst-first order
 
   // ---- FLIP: remember where cards were, animate them to where they land.
@@ -42,9 +56,12 @@ export function SortableGrid({ cards, initialPinned, dragEnabled }: { cards: Car
     before.current = new Map();
   });
 
+  // Pins that exist but aren't on screen (filtered out / another tab) must survive every save.
+  const hiddenPins = useRef(initialPinned.filter((id) => !byId.has(id)));
   async function save(next: string[]) {
     setSaving(true);
-    await fetch("/api/prefs/pins", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: next }) }).catch(() => {});
+    const ids = [...next, ...hiddenPins.current.filter((id) => !next.includes(id))];
+    await fetch("/api/prefs/pins", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids }) }).catch(() => {});
     setSaving(false);
   }
   const apply = (next: string[], persist = true) => { snapshot(); setPinned(next); if (persist) void save(next); };
@@ -53,7 +70,7 @@ export function SortableGrid({ cards, initialPinned, dragEnabled }: { cards: Car
   // ---- Pointer drag (mouse + touch) from the handle.
   const drag = useRef<{ id: string; ghost: HTMLElement; dx: number; dy: number; order: string[] } | null>(null);
   function onPointerDown(e: React.PointerEvent, id: string) {
-    if (!dragEnabled || e.button !== 0) return;
+    if (!canDrag || e.button !== 0) return;
     const el = els.current.get(id);
     if (!el) return;
     e.preventDefault();
@@ -132,7 +149,7 @@ export function SortableGrid({ cards, initialPinned, dragEnabled }: { cards: Car
         <div className="sort-tools">
           <button type="button" className={`sort-pin${isPinned ? " on" : ""}`} onClick={() => togglePin(id)} aria-pressed={isPinned}
             aria-label={isPinned ? `Unpin ${c.name}` : `Pin ${c.name}`} title={isPinned ? "Unpin" : "Pin to top"}><PinIcon on={isPinned} /></button>
-          {dragEnabled && (
+          {canDrag && (
             <button type="button" className="sort-grip" aria-label={`Move ${c.name}${isPinned ? " (arrow keys)" : ""}`} title="Drag to reorder"
               onPointerDown={(e) => onPointerDown(e, id)} onKeyDown={(e) => onKey(e, id)}><Grip /></button>
           )}
@@ -141,20 +158,28 @@ export function SortableGrid({ cards, initialPinned, dragEnabled }: { cards: Car
     );
   };
 
-  const showPinZone = pinned.length > 0 || dragId !== null;
+  const shownPinned = pinned.filter(matches);
+  const shownOthers = others.filter(matches);
+  const showPinZone = shownPinned.length > 0 || dragId !== null || (pinned.length > 0 && !terms.length);
   return (
     <div className={`sortable${dragId ? " dragging" : ""}`}>
+      <div className="site-search">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+        <input ref={searchRef} className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sites by name, domain or tag" aria-label="Search sites" />
+        {q ? <span className="dim site-count">{shownPinned.length + shownOthers.length} of {cards.length}</span> : <span className="kbd" aria-hidden>/</span>}
+      </div>
       {showPinZone && (
         <>
-          <div className="sort-head"><span>Pinned</span>{dragEnabled && <span className="dim">drag ⋮⋮ to reorder{saving ? " · saving…" : ""}</span>}</div>
+          <div className="sort-head"><span>Pinned</span>{canDrag && <span className="dim">drag ⋮⋮ to reorder{saving ? " · saving…" : ""}</span>}</div>
           <div className="grid sort-zone pinned-zone" data-zone="pinned">
-            {pinned.map((id) => item(id, true))}
-            {pinned.length === 0 && <div className="sort-drop">Drop here to pin</div>}
+            {shownPinned.map((id) => item(id, true))}
+            {shownPinned.length === 0 && <div className="sort-drop">Drop here to pin</div>}
           </div>
-          {others.length > 0 && <div className="sort-head"><span>All sites</span><span className="dim">worst first</span></div>}
+          {shownOthers.length > 0 && <div className="sort-head"><span>All sites</span><span className="dim">worst first</span></div>}
         </>
       )}
-      <div className="grid sort-zone" data-zone="others">{others.map((id) => item(id, false))}</div>
+      <div className="grid sort-zone" data-zone="others">{shownOthers.map((id) => item(id, false))}</div>
+      {terms.length > 0 && shownPinned.length + shownOthers.length === 0 && <div className="card empty">No site matches “{q}”.</div>}
     </div>
   );
 }

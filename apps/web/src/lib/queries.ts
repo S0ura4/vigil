@@ -14,7 +14,12 @@ export type MonitorRow = Awaited<ReturnType<typeof listMonitors>>[number];
 
 export async function listMonitors(u: Pick<AuthUser, "id" | "role">) {
   const rows = await db()
-    .select({ m: monitors, s: monitorState, ownerName: users.username })
+    .select({
+      m: monitors, s: monitorState, ownerName: users.username,
+      coOwners: sql<string[] | null>`(SELECT array_agg(cu.username ORDER BY cu.username) FROM monitor_shares cs JOIN users cu ON cu.id = cs.user_id WHERE cs.monitor_id = ${monitors.id} AND cs.co_owner)`,
+      iCoOwn: sql<boolean>`EXISTS (SELECT 1 FROM monitor_shares cs WHERE cs.monitor_id = ${monitors.id} AND cs.user_id = ${u.id} AND cs.co_owner)`,
+      sharedWithMe: sql<boolean>`EXISTS (SELECT 1 FROM monitor_shares cs WHERE cs.monitor_id = ${monitors.id} AND cs.user_id = ${u.id})`,
+    })
     .from(monitors)
     .leftJoin(monitorState, eq(monitorState.monitorId, monitors.id))
     .leftJoin(users, eq(users.id, monitors.ownerId))
@@ -45,11 +50,11 @@ export async function listMonitors(u: Pick<AuthUser, "id" | "role">) {
     arr[BUCKETS - 1 - r.b] = { total: r.total, oks: r.oks, lat: r.lat }; // left = oldest
   }
 
-  return rows.map(({ m, s, ownerName }) => {
+  return rows.map(({ m, s, ownerName, coOwners, iCoOwn, sharedWithMe }) => {
     const buckets = byMonitor.get(m.id) ?? Array.from({ length: BUCKETS }, () => ({ total: 0, oks: 0, lat: null }));
     const total = buckets.reduce((a, b) => a + b.total, 0);
     const oks = buckets.reduce((a, b) => a + b.oks, 0);
-    return { ...m, state: s, buckets, uptime24h: total ? (oks / total) * 100 : null, ownerName, mine: m.ownerId === u.id };
+    return { ...m, state: s, buckets, uptime24h: total ? (oks / total) * 100 : null, ownerName, coOwners: coOwners ?? [], mine: m.ownerId === u.id || iCoOwn, sharedWithMe };
   });
 }
 

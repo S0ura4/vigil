@@ -45,8 +45,15 @@ export function AddMonitors() {
     setText("");
     router.refresh();
     const cleaned: { from: string; to: string }[] = j.cleaned ?? [];
-    // Keep the dialog open to show what was fixed, so a pasted "url]" never silently differs from what is monitored.
-    if (cleaned.length) return setNote(`Added ${j.created}. Cleaned up: ${cleaned.map((c) => `${c.from} → ${c.to}`).join(", ")}`);
+    const skipped: { line: string; reason: string }[] = j.skipped ?? [];
+    // Keep the dialog open to show what was fixed or skipped, so nothing silently differs from what you pasted.
+    if (cleaned.length || skipped.length) {
+      return setNote([
+        `Added ${j.created}.`,
+        cleaned.length ? `Cleaned up: ${cleaned.map((c) => `${c.from} → ${c.to}`).join(", ")}.` : "",
+        skipped.length ? `Skipped ${skipped.length}: ${skipped.map((x) => `${x.line} (${x.reason})`).join("; ")}.` : "",
+      ].filter(Boolean).join(" "));
+    }
     setOpen(false);
   }
 
@@ -64,7 +71,7 @@ export function AddMonitors() {
               <textarea
                 className="textarea"
                 autoFocus
-                placeholder={"example.com\nAPI | https://api.example.com/health\nhttps://shop.example.com"}
+                placeholder={"example.com\nAPI | https://api.example.com/health\nhttps://shop.example.com   # notes after # are ignored\n\nSites already monitored are skipped."}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
               />

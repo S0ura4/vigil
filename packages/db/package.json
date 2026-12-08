@@ -11,7 +11,8 @@
     "./intel": "./src/intel.ts",
     "./password": "./src/password.ts",
     "./explain": "./src/explain.ts",
-    "./email": "./src/email.ts"
+    "./email": "./src/email.ts",
+    "./urlkey": "./src/urlkey.ts"
   },
   "scripts": {
     "generate": "drizzle-kit generate",

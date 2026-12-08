@@ -1,0 +1,1 @@
+ALTER TABLE "monitor_shares" ADD COLUMN "co_owner" boolean DEFAULT false NOT NULL;

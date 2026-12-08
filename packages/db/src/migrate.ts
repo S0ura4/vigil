@@ -38,6 +38,20 @@ if (!(await db.select({ id: users.id }).from(users).limit(1)).length) {
     if (m.count || r.count) console.log(`[migrate] gave ${m.count} unowned sites and ${r.count} recipients to the first admin`);
   }
 }
+// Duplicate detection key for sites added before v0.11.
+{
+  const { urlKey } = await import("./urlkey");
+  const sqlc = getSql();
+  for (const m of await sqlc<Array<{ id: string; url: string; name: string }>>`SELECT id, url, name FROM monitors WHERE url_key IS NULL`) {
+    const key = urlKey(m.url);
+    if (!key) continue;
+    try {
+      await sqlc`UPDATE monitors SET url_key = ${key} WHERE id = ${m.id}`;
+    } catch {
+      console.log(`[migrate] DUPLICATE site left without key: ${m.name} (${m.url}); delete one of the copies`);
+    }
+  }
+}
 // Fill precomputed CVE columns (search / watchlist / priority); no-op when nothing changed.
 console.log(`[migrate] cve flags refreshed: ${await refreshCveFlags(db)} rows`);
 console.log("[migrate] done");

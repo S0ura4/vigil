@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { monitors, monitorState } from "@vigil/db";
 import { db } from "@/lib/db";
 import { currentUser } from "@/lib/auth";
@@ -34,7 +34,13 @@ export async function PATCH(req: Request, { params }: Ctx) {
 export async function DELETE(req: Request, { params }: Ctx) {
   const { id } = await params;
   const me = await currentUser(req.headers);
-  const no = deny(me ? await monitorAccess(me, id) : NO_ACCESS, "manage");
+  const access = me ? await monitorAccess(me, id) : NO_ACCESS;
+  // A co-owner removing "their" site only unlinks themselves; the site stays for its other owners.
+  if (me && access.coOwner && !access.manage) {
+    await db().execute(sql`DELETE FROM monitor_shares WHERE monitor_id = ${id} AND user_id = ${me.id}`);
+    return new NextResponse(null, { status: 204 });
+  }
+  const no = deny(access, "manage");
   if (no) return no;
   await db().delete(monitors).where(eq(monitors.id, id));
   return new NextResponse(null, { status: 204 });
