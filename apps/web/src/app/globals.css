@@ -520,3 +520,91 @@ body { color: var(--text); line-height: 1.55; letter-spacing: 0.005em; }
 }
 .side-col { display: grid; gap: 12px; align-content: start; }
 .pane-col { min-width: 0; }
+
+/* =====================================================================================
+   v0.6 One spacing scale + icon sidebar
+   ===================================================================================== */
+:root {
+  --pad-card: 16px 18px;   /* every card: KPI, site, CVE row, section, intel, upstream */
+  --pad-tight: 10px 12px;  /* chips-in-cards, small rows */
+  --gap: 12px;             /* between cards everywhere */
+  --rail: 68px;            /* collapsed sidebar width */
+  --rail-open: 236px;
+}
+.kpi, .mon, .section, .cve-row, .intel-card, .banner { padding: var(--pad-card); }
+.upchip { padding: 8px 14px; }
+.fetch-row { padding: var(--pad-tight); }
+.kpis, .grid, .cve-list, .intel-grid, .split, .sec-layout, .side-col, .skel-grid { gap: var(--gap); }
+.kpis, .upstrip, .split, .banner { margin-bottom: 16px; }
+.toolbar { margin-bottom: 16px; }
+.head { margin-bottom: 20px; }
+.cve-row { gap: 16px; }
+.cve-score { padding-right: 14px; }
+.section h2 { margin-bottom: 14px; }
+.intel-card h3 { margin-bottom: 12px; }
+@media (max-width: 600px) {
+  :root { --pad-card: 12px 14px; --gap: 10px; }
+  .cve-row { gap: 10px; }
+  .cve-score { padding-right: 8px; }
+}
+
+/* ---------- sidebar ---------- */
+.brand { color: var(--text); }
+.nav { display: grid; gap: 4px; }
+.nav a, .side-foot .whoami, .side-foot .logout { display: flex; align-items: center; gap: 14px; }
+.nav-icon { flex: none; width: 20px; height: 20px; }
+.side-foot .logout { width: 100%; padding: 8px 10px; border-radius: 12px; color: var(--text-3); font-size: 13px; }
+.side-foot .logout:hover { color: var(--text); background: rgba(255,255,255,.05); }
+.avatar { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 650; color: #12151b; background: linear-gradient(160deg, #cfd5de, #9aa6b6); margin-left: -4px; }
+.whoami-text { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.side-ver { display: block; padding: 6px 10px 0; font-size: 11px; color: var(--text-3); }
+
+@media (min-width: 901px) {
+  .shell { grid-template-columns: calc(var(--rail) + 12px) minmax(0, 1fr); }
+  .side-slot { position: relative; z-index: 60; }
+  .side { width: var(--rail); padding: 16px 10px; overflow: hidden; transition: width .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s; }
+  .side:hover, .side:focus-within { width: var(--rail-open); box-shadow: var(--glass-hi), 0 18px 50px rgba(0,0,0,.45); }
+  .side .brand { padding: 4px 9px 20px; gap: 14px; }
+  .nav a { padding: 10px 14px; border-radius: 12px; white-space: nowrap; }
+  .side-foot { padding: 0; }
+  .side-foot .whoami { padding: 8px 14px; border-radius: 12px; margin: 0 0 2px; }
+  .side-foot .whoami:hover { background: rgba(255,255,255,.05); }
+  .side-foot .logout { padding: 10px 14px; }
+  .nav-label { opacity: 0; transform: translateX(-4px); transition: opacity .15s, transform .15s; white-space: nowrap; }
+  .side:hover .nav-label, .side:focus-within .nav-label { opacity: 1; transform: none; transition-delay: .05s; }
+  .side-ver { padding-left: 14px; }
+
+  /* Name bubble for keyboard users and quick glances when the rail is closed (hidden once it opens) */
+  .side [data-tip] { position: relative; }
+  .side:not(:hover):not(:focus-within) [data-tip]:focus-visible::after {
+    content: attr(data-tip); position: absolute; left: calc(100% + 14px); top: 50%; transform: translateY(-50%);
+    padding: 5px 10px; border-radius: 8px; background: #1f242c; border: 1px solid var(--glass-line-strong); color: var(--text); font-size: 12px; white-space: nowrap; pointer-events: none;
+  }
+}
+@media (max-width: 900px) {
+  .nav { display: flex; }
+  .nav a { gap: 8px; }
+  .nav-icon { width: 17px; height: 17px; }
+  .side-ver { display: none; }
+  .side-foot .whoami-text .pill { display: none; }
+  .side-foot .logout .nav-label { display: none; }
+  .side-foot .logout { width: auto; padding: 6px; }
+  .side .brand .nav-label { display: inline; }
+}
+/* v0.6 fixes: open rail covers the page, labels sit next to their icons, logo keeps its shape */
+.brand-mark { flex: none; }
+.nav a { justify-content: flex-start; }
+@media (min-width: 901px) {
+  .side, .side.glass.lg-live { background: rgba(22, 26, 33, 0.97); backdrop-filter: blur(20px) saturate(140%); -webkit-backdrop-filter: blur(20px) saturate(140%); }
+  .side .lg-canvas { opacity: .55; } /* subtle refraction under an opaque panel, so page text never shows through */
+  .side .brand { padding: 4px 10px 20px; }
+  .side-foot .whoami .avatar { margin-left: -4px; }
+}
+/* v0.6.1 the open sidebar PUSHES the page instead of covering it: the grid column itself widens */
+@media (min-width: 901px) {
+  .shell { transition: grid-template-columns .22s cubic-bezier(.2,.7,.2,1); }
+  .shell:has(.side:hover), .shell:has(.side:focus-within) { grid-template-columns: calc(var(--rail-open) + 12px) minmax(0, 1fr); }
+  .side { width: auto !important; margin-right: 0; }
+  .side:hover, .side:focus-within { box-shadow: var(--glass-hi), var(--glass-shadow); }
+}
+@media (min-width: 901px) and (prefers-reduced-motion: reduce) { .shell { transition: none; } }
