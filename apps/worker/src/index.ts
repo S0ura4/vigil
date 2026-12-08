@@ -3,6 +3,7 @@ import { config, log, mailEnabled, mailSender, smtpEnabled, telegramEnabled } fr
 import { Scheduler } from "./scheduler";
 import { rollupAndPrune } from "./retention";
 import { warmMemes } from "@vigil/db/memes";
+import { newsAgeHours, refreshNews } from "@vigil/db/news";
 import { processEmailTests } from "./notify/tests";
 import { pollUpstream } from "./upstream";
 import { setState, syncEpss, syncKev, syncNvd, getState } from "@vigil/db/cve";
@@ -23,9 +24,30 @@ if (!mailEnabled() && !telegramEnabled()) log("boot", "WARNING: no alert channel
 
 const safe = (name: string, fn: () => Promise<unknown>) => () => fn().catch((e) => log(name, "failed", (e as Error).message));
 
+// ---- Daily news for the public blog: at NEWS_HOUR:00 in NEWS_TZ (server time), and at boot if stale.
+const NEWS_TZ = process.env.NEWS_TZ || "Europe/Berlin";
+const NEWS_HOUR = Number(process.env.NEWS_HOUR ?? 12);
+let newsDoneFor = "";
+const localParts = () => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: NEWS_TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" })
+    .formatToParts(new Date()).map((x) => [x.type, x.value]));
+  return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) };
+};
+async function newsTick(boot = false) {
+  const { day, hour } = localParts();
+  const age = await newsAgeHours(db);
+  const due = (hour >= NEWS_HOUR && newsDoneFor !== day && (age === null || age > 1)) || (boot && (age === null || age > 24));
+  if (!due) { if (hour >= NEWS_HOUR && age !== null && age <= 1) newsDoneFor = day; return; }
+  const r = await refreshNews(db);
+  if (r.items.length) newsDoneFor = day;
+  log("news", r.items.length ? `${r.items.length} stories from ${r.source}` : "no source worked, keeping the previous list", r.errors.length ? { errors: r.errors } : undefined);
+}
+log("boot", `news: daily at ${String(NEWS_HOUR).padStart(2, "0")}:00 ${NEWS_TZ}`);
+
 await scheduler.reload();
 const timers = [
   (warmMemes(), setInterval(warmMemes, 6 * 3600_000)),
+  (safe("news", () => newsTick(true))(), setInterval(safe("news", () => newsTick()), 60_000)),
   setInterval(() => scheduler.tick(), 1_000),
   setInterval(safe("reload", () => scheduler.reload()), 10_000),
   setInterval(safe("upstream", () => pollUpstream(db)), config.upstreamPollSeconds * 1_000),

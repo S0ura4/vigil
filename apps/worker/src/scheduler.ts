@@ -1,3 +1,4 @@
+import { backoffSec } from "./backoff";
 import { pickMeme } from "@vigil/db/memes";
 import { desc, eq } from "drizzle-orm";
 import { checks, incidents, monitors, monitorState, type Db, type Monitor, type MonitorState } from "@vigil/db";
@@ -85,8 +86,16 @@ export class Scheduler {
       incidentStart = inc?.startedAt ?? null;
     }
 
+    // Gentle on struggling servers: check less often while it stays down (normal pace again on recovery).
+    const wait = backoffSec({ ok: r.ok, category: r.category, consecutiveFails: next.consecutiveFails, failThreshold: config.failThreshold, intervalSec: m.intervalSec, retryAfter: r.detail?.retryAfter });
+    const slot = this.slots.get(m.id);
+    const nextAt = Date.now() + (wait ?? m.intervalSec) * 1000;
+    if (slot) slot.nextAt = nextAt;
+    if (wait && wait !== base.backoffSec) log("backoff", `${m.name}: ${r.category}, next check in ${wait}s`);
+
     const statusChanged = next.status !== base.status;
     const values = {
+      backoffSec: wait, nextCheckAt: new Date(nextAt),
       status: next.status, category: r.category, consecutiveFails: next.consecutiveFails, consecutiveOks: next.consecutiveOks,
       lastCheckedAt: now, lastAlertAt: next.lastAlertAt, lastStatusCode: r.statusCode, lastLatencyMs: r.latencyMs,
       lastError: r.error, lastDetail: r.detail, openIncidentId, ...(statusChanged ? { lastChangeAt: now } : {}),

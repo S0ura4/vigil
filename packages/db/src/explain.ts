@@ -27,6 +27,12 @@ export const CATEGORY_LABEL: Record<CheckCategory, string> = {
   connection: "Connection failure",
   tls: "TLS / certificate problem",
   unexpected: "Unexpected response",
+  not_found: "Not found (404)",
+  forbidden: "Forbidden (403)",
+  bot_challenge: "Bot protection challenge",
+  auth_required: "Login required (401)",
+  rate_limited: "Rate limited (429)",
+  unavailable: "Unavailable (503)",
 };
 
 const REASON: Record<number, string> = {
@@ -89,6 +95,13 @@ export function explain(c: { category: CheckCategory; statusCode: number | null;
   if (c.category === "slow") return "The site answered, but slower than its slow threshold.";
   if (c.category === "unexpected" && (d.keyword || c.error?.startsWith("keyword"))) {
     return `The page loaded, but the text it should contain${d.keyword ? ` ("${d.keyword}")` : ""} was missing.`;
+  }
+  if (c.category === "bot_challenge") {
+    return "A bot-protection page answered instead of the site (for example Cloudflare's \"Just a moment...\"). People can probably still use the site, but automated checks are being blocked: allow Vigil's IP address in the firewall or WAF.";
+  }
+  if (c.category === "rate_limited" || (c.category === "unavailable" && d.retryAfter)) {
+    const base = c.category === "rate_limited" ? "The site is rate-limiting requests (429)." : HTTP[503];
+    return `${base}${d.retryAfter ? ` It asked us to wait ${/^\d+$/.test(d.retryAfter) ? `${d.retryAfter} s` : `until ${d.retryAfter}`}, and Vigil does.` : " Vigil checks less often until it recovers."}`;
   }
   if (c.statusCode) {
     return HTTP[c.statusCode] ?? (c.statusCode >= 500 ? `The server returned an error (${c.statusCode}).` : c.statusCode >= 400 ? `The site rejected the request (${c.statusCode}).` : `Unexpected HTTP status ${c.statusCode}.`);

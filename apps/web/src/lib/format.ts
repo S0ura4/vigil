@@ -1,11 +1,18 @@
 export type Category =
   | "healthy" | "slow" | "client_error" | "server_error" | "cf_edge"
-  | "timeout" | "dns" | "connection" | "tls" | "unexpected";
+  | "timeout" | "dns" | "connection" | "tls" | "unexpected"
+  | "not_found" | "forbidden" | "bot_challenge" | "auth_required" | "rate_limited" | "unavailable";
 
 export const CATEGORIES: Array<{ id: Category; label: string; tone: "ok" | "warn" | "bad" }> = [
   { id: "healthy", label: "Healthy", tone: "ok" },
   { id: "slow", label: "Slow", tone: "warn" },
-  { id: "client_error", label: "4xx", tone: "bad" },
+  { id: "not_found", label: "404 Not found", tone: "bad" },
+  { id: "forbidden", label: "403 Forbidden", tone: "bad" },
+  { id: "bot_challenge", label: "Bot check", tone: "warn" },
+  { id: "auth_required", label: "401 Login", tone: "warn" },
+  { id: "rate_limited", label: "429 Rate limited", tone: "warn" },
+  { id: "client_error", label: "Other 4xx", tone: "bad" },
+  { id: "unavailable", label: "503 Unavailable", tone: "bad" },
   { id: "server_error", label: "5xx", tone: "bad" },
   { id: "cf_edge", label: "Cloudflare 52x", tone: "bad" },
   { id: "timeout", label: "Timeout", tone: "bad" },

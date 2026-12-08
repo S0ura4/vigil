@@ -7,7 +7,7 @@ type Down = { id: string; name: string; code: number | null; category: string | 
 type Note = { id: string; kind: "down" | "up"; monitorId: string; name: string; at: string; code: number | null; category: string | null };
 type Data = { down: Down[]; items: Note[]; unread: number };
 
-const LABEL: Record<string, string> = { timeout: "Timeout", dns: "DNS", connection: "Connection", tls: "TLS", cf_edge: "Cloudflare", server_error: "5xx", client_error: "4xx", unexpected: "Unexpected" };
+const LABEL: Record<string, string> = { timeout: "Timeout", dns: "DNS", connection: "Connection", tls: "TLS", cf_edge: "Cloudflare", server_error: "5xx", client_error: "4xx", unexpected: "Unexpected", not_found: "404", forbidden: "403", bot_challenge: "Bot check", auth_required: "401", rate_limited: "429", unavailable: "503" };
 const why = (d: { code: number | null; category: string | null }) => (d.code ? String(d.code) : LABEL[d.category ?? ""] ?? "down");
 function ago(s: string | null) {
   if (!s) return "";

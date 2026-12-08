@@ -921,3 +921,6 @@ body { color: var(--text); line-height: 1.55; letter-spacing: 0.005em; }
 @media (max-width: 700px) { .recip-state { display: none; } }
 /* v0.18 app logo */
 .brand-logo { flex: none; display: block; width: 26px; height: 26px; filter: drop-shadow(0 0 10px rgba(74,222,128,.25)); }
+/* v0.20 backoff */
+.backoff-note { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; font-size: 13px; color: #f3d59b; background: rgba(245,158,11,.08); border: 1px solid rgba(245,158,11,.28); }
+.backoff-tag { color: #e6b450; }

@@ -5,6 +5,10 @@
  * Every step is independent and time-boxed; a failing step just leaves its field empty.
  */
 import { Resolver } from "node:dns/promises";
+import dnsCb, { type LookupAddress } from "node:dns";
+import http from "node:http";
+import https from "node:https";
+import net from "node:net";
 import tls from "node:tls";
 import { sql } from "drizzle-orm";
 import { siteIntel } from "./schema";
@@ -47,6 +51,91 @@ export function apexOf(host: string) {
   if (p.length <= 2) return p.join(".");
   const tld = p[p.length - 1], sld = p[p.length - 2];
   return tld.length === 2 && SLD.has(sld) ? p.slice(-3).join(".") : p.slice(-2).join(".");
+}
+
+/* ---------- public mode: anyone on the internet can ask for a lookup, so never touch private networks ---------- */
+const BLOCK = new net.BlockList();
+for (const [a, p] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12],
+  ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24], ["224.0.0.0", 4], ["240.0.0.0", 4]] as const)
+  BLOCK.addSubnet(a, p, "ipv4");
+for (const [a, p] of [["::", 128], ["::1", 128], ["fc00::", 7], ["fe80::", 10], ["64:ff9b::", 96], ["2001:db8::", 32], ["ff00::", 8]] as const)
+  BLOCK.addSubnet(a, p, "ipv6");
+
+export function isPublicIp(ip: string): boolean {
+  const v = net.isIP(ip);
+  if (!v) return false;
+  const mapped = v === 6 && /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mapped) return isPublicIp(mapped[1]);
+  return !BLOCK.check(ip, v === 4 ? "ipv4" : "ipv6");
+}
+
+const PRIVATE_SUFFIX = /\.(local|localhost|internal|intranet|lan|home|corp|test|invalid|example|onion|arpa)$/i;
+
+/** Throws a user-facing Error unless `url` is an http(s) URL on ports 80/443 whose name resolves only to public IPs. */
+export async function assertPublicTarget(url: string) {
+  let u: URL;
+  try { u = new URL(url); } catch { throw new Error("That doesn't look like a web address."); }
+  if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("Only http and https addresses can be checked.");
+  if (u.username || u.password) throw new Error("Addresses with a username or password can't be checked.");
+  if (u.port && u.port !== "80" && u.port !== "443") throw new Error("Only the standard web ports (80 and 443) can be checked.");
+  const host = u.hostname.replace(/^\[|\]$/g, "");
+  if (net.isIP(host)) throw new Error("Enter a domain name rather than an IP address.");
+  if (!host.includes(".") || PRIVATE_SUFFIX.test(host)) throw new Error("Enter a public domain name, like example.com.");
+  const r = resolver();
+  const [a, aaaa] = await Promise.all([r.resolve4(host).catch(() => [] as string[]), r.resolve6(host).catch(() => [] as string[])]);
+  const all = [...a, ...aaaa];
+  if (!all.length) throw new Error(`${host} doesn't resolve in public DNS.`);
+  if (all.some((ip) => !isPublicIp(ip))) throw new Error(`${host} points to a private address, so it can't be checked from here.`);
+}
+
+/** dns.lookup that refuses non-public answers: checked at connect time, so a rebinding DNS server can't slip past. */
+function guardedLookup(hostname: string, options: dnsCb.LookupOptions, cb: (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void) {
+  dnsCb.lookup(hostname, { ...options, all: true }, (err, addrs) => {
+    if (err) return cb(err, "");
+    const list = addrs as LookupAddress[];
+    if (!list.length || list.some((x) => !isPublicIp(x.address))) {
+      return cb(Object.assign(new Error("blocked: resolves to a private address"), { code: "EBLOCKED" }), "");
+    }
+    if (options.all) cb(null, list);
+    else cb(null, list[0].address, list[0].family);
+  });
+}
+
+function guardedGet(url: string): Promise<{ status: number; headers: Record<string, string>; body: string }> {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return reject(new Error("redirect to a non-web address"));
+    if (u.port && u.port !== "80" && u.port !== "443") return reject(new Error("redirect to a non-standard port"));
+    const req = (u.protocol === "https:" ? https : http).request(u, {
+      method: "GET", headers: { "user-agent": UA, accept: "text/html,*/*" }, lookup: guardedLookup as any, timeout: 10_000,
+    }, (res) => {
+      const headers: Record<string, string> = {};
+      for (const [k, v] of Object.entries(res.headers)) if (v !== undefined) headers[k] = Array.isArray(v) ? v.join(", ") : String(v);
+      let body = "";
+      res.setEncoding("utf8");
+      res.on("data", (c: string) => { body += c; if (body.length > 300_000) res.destroy(); });
+      res.on("close", () => resolve({ status: res.statusCode ?? 0, headers, body }));
+      res.on("error", () => resolve({ status: res.statusCode ?? 0, headers, body }));
+    });
+    req.on("timeout", () => req.destroy(new Error("timed out")));
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+async function httpStepSafe(url: string) {
+  const redirects: string[] = [];
+  let cur = url, res = await guardedGet(cur);
+  const t0 = Date.now();
+  for (let i = 0; i < 5 && res.status >= 300 && res.status < 400 && res.headers.location; i++) {
+    redirects.push(`${res.status} ${cur}`);
+    cur = new URL(res.headers.location, cur).toString();
+    res = await guardedGet(cur);
+  }
+  const headers: Record<string, string> = {};
+  for (const [k, v] of Object.entries(res.headers)) headers[k] = v.length > 300 ? v.slice(0, 300) + "…" : v;
+  const gen = res.body.match(/<meta[^>]+name=["']generator["'][^>]+content=["']([^"']+)/i)?.[1];
+  return { status: res.status, finalUrl: cur, redirects, headers, body: res.body, generator: gen, timingMs: Date.now() - t0 };
 }
 
 function resolver() {
@@ -208,9 +297,9 @@ async function httpStep(url: string) {
   return { status: res!.status, finalUrl: cur, redirects, headers, body, generator: gen, timingMs: Date.now() - t0 };
 }
 
-function tlsStep(host: string): Promise<SiteIntelData["tls"]> {
+function tlsStep(host: string, lookup?: typeof guardedLookup): Promise<SiteIntelData["tls"]> {
   return new Promise((resolve) => {
-    const s = tls.connect({ host, port: 443, servername: host, rejectUnauthorized: false, timeout: 8000 }, () => {
+    const s = tls.connect({ host, port: 443, servername: host, rejectUnauthorized: false, timeout: 8000, ...(lookup ? { lookup: lookup as any } : {}) }, () => {
       const c = s.getPeerCertificate();
       const to = c.valid_to ? new Date(c.valid_to) : undefined;
       resolve({
@@ -246,15 +335,16 @@ async function rdapDomain(apex: string): Promise<SiteIntelData["domain"]> {
 
 // ---------------------------------------------------------------- main
 
-export async function gatherIntel(url: string): Promise<SiteIntelData> {
+export async function gatherIntel(url: string, opts: { publicOnly?: boolean } = {}): Promise<SiteIntelData> {
+  if (opts.publicOnly) await assertPublicTarget(url);
   const u = new URL(url);
   const host = u.hostname, apex = apexOf(host);
   const errors: Record<string, string> = {};
 
   const [dns, http, tlsInfo, domain] = await Promise.all([
     dnsStep(host, apex, errors),
-    httpStep(url).catch((e) => { errors.http = e.message; return null; }),
-    u.protocol === "https:" ? tlsStep(host) : Promise.resolve(undefined),
+    (opts.publicOnly ? httpStepSafe(url) : httpStep(url)).catch((e) => { errors.http = e.message; return null; }),
+    u.protocol === "https:" ? tlsStep(host, opts.publicOnly ? guardedLookup : undefined) : Promise.resolve(undefined),
     rdapDomain(apex).catch((e) => { errors.rdap = `${e.message} (some country domains, e.g. .hk, have no public RDAP)`; return undefined; }),
   ]);
   const ips = await asnStep(dns.a).catch(() => dns.a.map((ip): Ip => ({ ip })));

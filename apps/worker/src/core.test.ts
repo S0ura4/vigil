@@ -16,8 +16,14 @@ test("classification", () => {
   assert.deepEqual(c(200), { ok: true, category: "healthy" });
   assert.deepEqual(c(301), { ok: true, category: "healthy" });
   assert.deepEqual(c(200, 3000), { ok: true, category: "slow" });
-  assert.equal(c(404).category, "client_error");
-  assert.equal(c(503).category, "server_error");
+  assert.equal(c(404).category, "not_found");
+  assert.equal(c(410).category, "not_found");
+  assert.equal(c(401).category, "auth_required");
+  assert.equal(c(403).category, "forbidden");
+  assert.equal(c(429).category, "rate_limited");
+  assert.equal(c(418).category, "client_error");
+  assert.equal(c(503).category, "unavailable");
+  assert.equal(c(500).category, "server_error");
   assert.equal(c(522).category, "cf_edge");
   assert.equal(classify({ kind: "error", code: "ENOTFOUND" }, "", 0).category, "dns");
   assert.equal(classify({ kind: "error", name: "TimeoutError" }, "", 0).category, "timeout");
@@ -68,4 +74,22 @@ test("google parser", () => {
   ]);
   assert.equal(s.indicator, "minor");
   assert.equal(s.incidents[0].title, "Gmail delays");
+});
+
+import { backoffSec, retryAfterSec } from "./backoff";
+test("backoff: full speed until confirmed, then doubles up to a cap, obeys Retry-After", () => {
+  const b = (fails: number, category: any = "timeout", retryAfter?: string) =>
+    backoffSec({ ok: false, category, consecutiveFails: fails, failThreshold: 3, intervalSec: 30, retryAfter });
+  assert.equal(b(1), null);
+  assert.equal(b(2), null);
+  assert.equal(b(3), 60);
+  assert.equal(b(4), 120);
+  assert.equal(b(5), 240);
+  assert.equal(b(6), 300);              // timeout cap
+  assert.equal(b(20), 300);
+  assert.equal(b(9, "bot_challenge"), 900);
+  assert.equal(b(1, "rate_limited", "120"), 120); // honoured even before confirmation
+  assert.equal(b(3, "rate_limited", "7200"), 3600); // but never more than an hour
+  assert.equal(backoffSec({ ok: true, category: "healthy", consecutiveFails: 0, failThreshold: 3, intervalSec: 30 }), null);
+  assert.equal(retryAfterSec("Wed, 21 Oct 2015 07:28:00 GMT", Date.parse("Wed, 21 Oct 2015 07:27:00 GMT")), 60);
 });

@@ -57,7 +57,7 @@ export function hostOf(u: string) {
   try { return new URL(u).host; } catch { return u; }
 }
 
-const CELL = (ok: boolean, c: CheckCategory) => (ok ? (c === "slow" ? "#f59e0b" : "#22c55e") : "#ef4444");
+const CELL = (ok: boolean, c: CheckCategory) => (ok ? (c === "slow" ? "#f59e0b" : "#22c55e") : c === "bot_challenge" || c === "rate_limited" ? "#d97706" : "#ef4444");
 
 /** Rows for the "What we saw" box. */
 function evidence(c: EmailCheck): Array<[string, string]> {

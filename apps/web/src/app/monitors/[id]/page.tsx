@@ -72,6 +72,13 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
         <div className="card kpi"><div className="label">Last response</div><div className="value">{m.state?.lastLatencyMs ?? "—"}<span className="unit"> ms</span></div><div className="sub">{ago(m.state?.lastCheckedAt)}</div></div>
       </div>
 
+      {m.state?.backoffSec && !m.paused ? (
+        <div className="backoff-note">
+          <b>Going easy on this server.</b> While it keeps failing, Vigil checks every {m.state.backoffSec >= 120 ? `${Math.round(m.state.backoffSec / 60)} minutes` : `${m.state.backoffSec} seconds`} instead of every {m.intervalSec}s
+          {m.state.nextCheckAt ? <> (next check {new Date(m.state.nextCheckAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })})</> : null}. It goes back to normal as soon as the site answers.
+        </div>
+      ) : null}
+
       {status === "down" && m.state?.lastError && (
         <div className="card section" style={{ borderColor: "rgba(239,107,107,.35)" }}>
           <h2>Why it is down</h2>

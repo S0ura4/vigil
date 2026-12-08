@@ -11,6 +11,12 @@ export const CATEGORY_LABEL: Record<CheckCategory, string> = {
   connection: "Connection failure",
   tls: "TLS / certificate",
   unexpected: "Unexpected response",
+  not_found: "Not found (404)",
+  forbidden: "Forbidden (403)",
+  bot_challenge: "Bot protection challenge",
+  auth_required: "Login required (401)",
+  rate_limited: "Rate limited (429)",
+  unavailable: "Unavailable (503)",
 };
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);

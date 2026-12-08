@@ -58,7 +58,12 @@ export function classify(input: ClassifyInput, expected: string, slowMs: number)
     return { ok: true, category: latencyMs > slowMs ? "slow" : "healthy" };
   }
   if ((statusCode >= 520 && statusCode <= 526) || statusCode === 530) return { ok: false, category: "cf_edge" };
+  if (statusCode === 503) return { ok: false, category: "unavailable" };
   if (statusCode >= 500) return { ok: false, category: "server_error" };
+  if (statusCode === 404 || statusCode === 410) return { ok: false, category: "not_found" };
+  if (statusCode === 401 || statusCode === 407) return { ok: false, category: "auth_required" };
+  if (statusCode === 403) return { ok: false, category: "forbidden" };
+  if (statusCode === 429) return { ok: false, category: "rate_limited" };
   if (statusCode >= 400) return { ok: false, category: "client_error" };
   return { ok: false, category: "unexpected" };
 }

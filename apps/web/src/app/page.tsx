@@ -111,12 +111,12 @@ export default async function Overview({ searchParams }: { searchParams: Promise
                   <span className={`dot ${status}`} />
                   <div style={{ minWidth: 0 }}>
                     <div className="mon-name">{m.name}</div>
-                    <div className="mon-host">{host(m.url)}</div>
+                    <div className="mon-host">{host(m.url)}{m.state?.backoffSec && !m.paused ? <span className="backoff-tag" title={`Checking every ${Math.round(m.state.backoffSec / 60) || 1} min while it keeps failing, to avoid adding load`}> · backing off</span> : null}</div>
                   </div>
                   <div className="mon-right">
                     {m.paused ? <span className="pill">paused</span> : m.state?.category && (
                       <span className={`pill ${tone}`}>
-                        {["client_error", "server_error", "cf_edge"].includes(m.state.category) && m.state.lastStatusCode
+                        {m.state.lastStatusCode && m.state.category !== "bot_challenge"
                           ? `${m.state.lastStatusCode}${m.state.category === "cf_edge" ? " · Cloudflare" : ""}`
                           : categoryLabel(m.state.category)}
                       </span>

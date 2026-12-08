@@ -1,5 +1,11 @@
 import type { Metadata } from "next";
 import "./landing.css";
+import { LandingFonts, LandingFooter, LandingNav, Logo } from "@/components/LandingChrome";
+import { NewsList } from "@/components/NewsList";
+import { ARTICLES } from "@/lib/articles";
+import { latestNews, NEWS_HOUR, NEWS_TZ, sourceName } from "@/lib/news";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Vigil · a calm eye on every site you run",
@@ -26,32 +32,12 @@ const FILTERS = [
   { id: "infra", label: "Infrastructure" }, { id: "solo", label: "Freelance" },
 ];
 
-function Logo({ size = 34 }: { size?: number }) {
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src="/brand/vigil.svg" width={size} height={size} alt="" className="l-logo" />;
-}
-
-export default function Welcome() {
+export default async function Welcome() {
+  const news = await latestNews(6);
   return (
     <div className="landing">
-      <link rel="preconnect" href="https://fonts.googleapis.com" />
-      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=Unbounded:wght@600;800&display=swap" />
-
-      <header className="l-nav">
-        <div className="l-wrap l-nav-in">
-          <a href="/welcome" className="l-brand"><Logo /> <span>Vigil</span></a>
-          <nav className="l-links" aria-label="Sections">
-            <a href="#features">Features</a>
-            <a href="#how">How it works</a>
-            <a href="#cases">Case studies</a>
-          </nav>
-          <div className="l-nav-cta">
-            <a href="/login" className="l-btn l-btn-ghost">Sign in</a>
-            <a href="/signup" className="l-btn l-btn-dark">Get started</a>
-          </div>
-        </div>
-      </header>
+      <LandingFonts />
+      <LandingNav base="" />
 
       {/* ---------- hero ---------- */}
       <section className="l-hero l-wrap">
@@ -61,7 +47,7 @@ export default function Welcome() {
           <p className="l-lead">Vigil checks your sites every 30 seconds, tells you <em>why</em> something broke in plain English, and emails exactly the people who need to know. Then it tells them again when it&apos;s fixed.</p>
           <div className="l-actions">
             <a href="/signup" className="l-btn l-btn-accent l-btn-lg">Start watching</a>
-            <a href="#features" className="l-btn l-btn-ghost l-btn-lg">See what it does</a>
+            <a href="/check" className="l-btn l-btn-ghost l-btn-lg">Check a site now</a>
           </div>
           <ul className="l-facts">
             <li><b>30s</b> check interval</li>
@@ -98,6 +84,21 @@ export default function Welcome() {
         </div>
       </section>
 
+      {/* ---------- public site check ---------- */}
+      <section id="lookup" className="l-section l-wrap l-lookup-sec">
+        <div className="l-head">
+          <span className="l-kicker">Site check</span>
+          <h2 className="l-serif">What&apos;s behind <em>any website?</em></h2>
+          <p className="l-muted l-head-sub">The same &ldquo;site details&rdquo; card Vigil keeps for every monitored site: DNS, CDN, hosting network, TLS certificate, domain registration, email setup and security headers. Try it on any public site.</p>
+        </div>
+        <form className="l-lookup-form" action="/check" method="get">
+          <label className="l-sr" htmlFor="lookup-url">Web address</label>
+          <input id="lookup-url" name="url" placeholder="Enter a website, e.g. example.com" inputMode="url" autoComplete="off" spellCheck={false} maxLength={300} required />
+          <button className="l-btn l-btn-accent l-btn-lg" type="submit">Check site</button>
+        </form>
+        <div className="l-lookup-ex">Try: {["github.com", "wikipedia.org", "cloudflare.com"].map((x) => <a key={x} href={`/check?url=${x}`}>{x}</a>)}</div>
+      </section>
+
       {/* ---------- feature row (3-up) ---------- */}
       <section id="features" className="l-section l-wrap">
         <div className="l-head">
@@ -106,7 +107,7 @@ export default function Welcome() {
         </div>
         <div className="l-trio">
           {[
-            { img: "uptime", t: "Your sites", d: "HTTP checks every 30 seconds with status code, response time and a 24-hour strip of every result. Failures are explained: DNS, TLS, timeouts, Cloudflare edge or your origin." },
+            { img: "uptime", t: "Your sites", d: "HTTP checks every 30 seconds with status code, response time and a 24-hour strip of every result. Every failure gets its own case (404, 403, bot challenge, 429, 503, timeout, DNS, TLS…) in plain English." },
             { img: "upstream", t: "Your providers", d: "Cloudflare, Google Workspace, Google Cloud, Microsoft (Teams, Outlook, 365) and DigitalOcean, polled from their public status pages and shown beside your own sites." },
             { img: "cve", t: "Your stack", d: "A CVE watchlist for the software you run, with known-exploited flags and exploit-probability scores, so you patch what matters first." },
           ].map((f) => (
@@ -135,6 +136,44 @@ export default function Welcome() {
             </div>
           </div>
         ))}
+      </section>
+
+      {/* ---------- failure types + backoff ---------- */}
+      <section id="failures" className="l-section l-wrap">
+        <div className="l-head">
+          <span className="l-kicker">Knows the difference</span>
+          <h2 className="l-serif">Every failure <em>has a name.</em></h2>
+          <p className="l-muted l-head-sub">&ldquo;Down&rdquo; isn&apos;t one thing. Vigil sorts every failure into its own case, explains it in plain English, and lets you filter by it.</p>
+        </div>
+        <div className="l-fails">
+          {[
+            ["404", "Not found", "The page moved or was deleted. A broken link, not a broken server."],
+            ["403", "Forbidden", "A firewall or permission rule refused the request."],
+            ["Bot", "Bot challenge", "A \"Just a moment…\" page answered instead of the site. People get in; checks don't. Allow-list the monitor."],
+            ["401", "Login required", "The page sits behind authentication."],
+            ["429", "Rate limited", "The site asked us to slow down, and Vigil does, honouring Retry-After."],
+            ["503", "Unavailable", "Overloaded or in maintenance mode."],
+            ["5xx", "Server error", "The application crashed or a proxy got no answer from it."],
+            ["52x", "Cloudflare edge", "Cloudflare is fine; your origin behind it isn't."],
+            ["⏱", "Timeout", "No answer in time: overloaded, hung or unreachable."],
+            ["DNS", "DNS failure", "The name doesn't resolve. Missing records or an expired domain."],
+            ["TLS", "Certificate", "Expired, mismatched or incomplete certificate chain."],
+            ["⇄", "Connection", "Refused or reset: the web server is probably stopped."],
+          ].map(([code, name, d]) => (
+            <div key={name} className="l-fail"><span className="l-fail-code">{code}</span><div><b>{name}</b><p>{d}</p></div></div>
+          ))}
+        </div>
+        <div className="l-backoff">
+          <div className="l-backoff-text">
+            <span className="l-kicker">Gentle on struggling servers</span>
+            <h3>Checks back off while a site is down</h3>
+            <p>An outage is confirmed at full speed. After that, Vigil stops piling load onto a server that&apos;s already struggling: the wait doubles with each failure (up to 5 minutes for timeouts, 15 for rate limits and bot walls) and Retry-After is respected. The moment the site answers, checks return to every 30 seconds.</p>
+          </div>
+          <ol className="l-backoff-steps" aria-label="Example: a site timing out">
+            <li><b>30s</b><span>failure 1</span></li><li><b>30s</b><span>failure 2</span></li><li><b>1m</b><span>confirmed down</span></li>
+            <li><b>2m</b><span>still down</span></li><li><b>4m</b><span>still down</span></li><li><b>5m</b><span>cap</span></li><li className="ok"><b>30s</b><span>back up</span></li>
+          </ol>
+        </div>
       </section>
 
       {/* ---------- how it works (dark) ---------- */}
@@ -175,6 +214,34 @@ export default function Welcome() {
         </div>
       </section>
 
+      {/* ---------- news & articles ---------- */}
+      <section id="news" className="l-section l-wrap l-news-sec">
+        <div className="l-head l-head-row">
+          <div>
+            <span className="l-kicker">News &amp; articles</span>
+            <h2 className="l-serif">What the internet is <em>talking about</em></h2>
+          </div>
+          <a href="/blog" className="l-btn l-btn-ghost">All news &amp; articles →</a>
+        </div>
+        <div className="l-news-grid">
+          <div className="l-news-col">
+            <div className="l-news-sub">Today on {sourceName(news[0]?.source ?? "hackernews")} <span className="l-muted">· refreshed daily at {String(NEWS_HOUR).padStart(2, "0")}:00 ({NEWS_TZ.split("/")[1] ?? NEWS_TZ} time)</span></div>
+            {news.length ? <NewsList items={news} compact /> : <p className="l-muted">Today&apos;s headlines are on their way.</p>}
+          </div>
+          <div className="l-news-col">
+            <div className="l-news-sub">From the Vigil team</div>
+            <div className="l-mini-posts">
+              {ARTICLES.map((a) => (
+                <a key={a.slug} href={`/blog/${a.slug}`} className="mini-post">
+                  <div className="mini-img" style={{ backgroundImage: `url(/landing/${a.image}.jpg)` }} />
+                  <div><span className="post-meta"><b>{a.tag}</b> · {a.minutes} min read</span><h3>{a.title}</h3></div>
+                </a>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* ---------- closing CTA ---------- */}
       <section className="l-cta" style={{ backgroundImage: "linear-gradient(180deg, rgba(10,12,14,.55), rgba(10,12,14,.88)), url(/landing/earth.jpg)" }}>
         <div className="l-wrap l-cta-in">
@@ -188,13 +255,7 @@ export default function Welcome() {
         </div>
       </section>
 
-      <footer className="l-foot">
-        <div className="l-wrap l-foot-in">
-          <a href="/welcome" className="l-brand"><Logo size={26} /> <span>Vigil</span></a>
-          <span className="l-muted">Uptime, upstream and CVE watch · made by <a href="https://milologic.com">Milologic</a></span>
-          <span className="l-muted">Photos: Unsplash</span>
-        </div>
-      </footer>
+      <LandingFooter />
     </div>
   );
 }

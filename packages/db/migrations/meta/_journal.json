@@ -78,6 +78,20 @@
       "when": 1796742702018,
       "tag": "0010_small_madame_hydra",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796745488872,
+      "tag": "0011_closed_kat_farrell",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796746096101,
+      "tag": "0012_first_imperial_guard",
+      "breakpoints": true
     }
   ]
 }

@@ -19,6 +19,12 @@ export const checkCategory = pgEnum("check_category", [
   "connection",    // refused / reset / unreachable
   "tls",           // handshake / certificate failure
   "unexpected",    // anything else (e.g. 1xx, or 2xx not in expected list)
+  "not_found",     // 404 / 410: the page moved or was removed
+  "forbidden",     // 403: refused (firewall, permissions)
+  "bot_challenge", // 403/429/503 bot-protection page (e.g. Cloudflare "Just a moment...")
+  "auth_required", // 401 / 407: behind a login
+  "rate_limited",  // 429: too many requests
+  "unavailable",   // 503: overloaded or in maintenance
 ]);
 
 export const monitors = pgTable("monitors", {
@@ -53,6 +59,9 @@ export const monitorState = pgTable("monitor_state", {
   lastLatencyMs: integer("last_latency_ms"),
   lastError: text("last_error"),
   lastDetail: jsonb("last_detail"),
+  // While a site stays down Vigil checks it less often (see apps/worker/src/backoff.ts).
+  backoffSec: integer("backoff_sec"),
+  nextCheckAt: timestamp("next_check_at", { withTimezone: true }),
   openIncidentId: uuid("open_incident_id"),
 });
 
@@ -301,3 +310,26 @@ export const monitorPins = pgTable("monitor_pins", {
   monitorId: uuid("monitor_id").notNull().references(() => monitors.id, { onDelete: "cascade" }),
   position: integer("position").notNull(),
 }, (t) => [primaryKey({ columns: [t.userId, t.monitorId] })]);
+
+// Rate limiting for public (signed-out) endpoints. `who` is a salted hash, never a raw IP.
+export const rateHits = pgTable("rate_hits", {
+  bucket: text("bucket").notNull(),
+  who: text("who").notNull(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("rate_hits_bucket_who_at_idx").on(t.bucket, t.who, t.at), index("rate_hits_at_idx").on(t.at)]);
+
+// Latest tech news for the public blog page. Replaced as a batch once a day (Hacker News, with fallbacks).
+export const newsItems = pgTable("news_items", {
+  id: text("id").primaryKey(),               // "hn:123", "lobsters:abc"
+  source: text("source").notNull(),          // hackernews | lobsters
+  rank: integer("rank").notNull(),
+  title: text("title").notNull(),
+  url: text("url").notNull(),
+  domain: text("domain"),
+  points: integer("points"),
+  comments: integer("comments"),
+  commentsUrl: text("comments_url"),
+  author: text("author"),
+  postedAt: timestamp("posted_at", { withTimezone: true }),
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+});

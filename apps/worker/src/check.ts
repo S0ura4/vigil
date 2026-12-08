@@ -97,6 +97,9 @@ export async function runCheck(m: Pick<Monitor, "url" | "method" | "timeoutMs" |
       keyword: keywordMissing ? m.keyword ?? undefined : undefined,
       ...page,
     };
+    const challenge = [403, 429, 503].includes(res.status) &&
+      (h.get("cf-mitigated") === "challenge" || /just a moment|attention required|checking your browser|ddos-guard|are you a robot|captcha/i.test(page.title ?? ""));
+    if (challenge) c.category = "bot_challenge";
     const error = keywordMissing
       ? `keyword not found: ${m.keyword}`
       : `HTTP ${res.status}${statusText ? ` ${statusText}` : ""}${page.title && page.title !== `${res.status} ${statusText}` ? ` · ${page.title}` : ""}`.slice(0, 500);

@@ -1,9 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { IMP_COOKIE, SESSION_COOKIE, verifyImpersonation, verifySession } from "@/lib/session";
 import { allowed, loadUser, H_ACTOR, H_NAME, H_ROLE, H_USER } from "@/lib/auth";
+import { ARTICLES } from "@/lib/articles";
 
 /** Session gate: everything except /login and the login endpoint needs a valid session for an active user. */
-const PUBLIC = ["/login", "/api/auth/login", "/signup", "/api/auth/signup", "/welcome"];
+const PUBLIC = ["/login", "/api/auth/login", "/signup", "/api/auth/signup", "/welcome", "/check"];
+// Whole subtrees that are public: the blog and the signed-out API (rate limited in the handlers).
+const PUBLIC_PREFIX = ["/blog", "/api/public"];
 
 export async function proxy(req: NextRequest) {
   if (!process.env.SESSION_SECRET) {
@@ -16,7 +19,10 @@ export async function proxy(req: NextRequest) {
   const headers = new Headers(req.headers);
   headers.delete(H_USER); headers.delete(H_ROLE); headers.delete(H_NAME); headers.delete(H_ACTOR);
 
-  if (PUBLIC.includes(pathname)) return NextResponse.next({ request: { headers } });
+  // Unknown article: a real 404 status (the app-wide loading screen would otherwise stream a 200 first).
+  const blog = /^\/blog\/([^/]+)\/?$/.exec(pathname);
+  if (blog && !ARTICLES.some((a) => a.slug === blog[1])) return new NextResponse("<!doctype html><title>Not found · Vigil</title><p>That article doesn't exist. <a href=\"/blog\">All articles</a></p>", { status: 404, headers: { "content-type": "text/html; charset=utf-8" } });
+  if (PUBLIC.includes(pathname) || PUBLIC_PREFIX.some((p) => pathname === p || pathname.startsWith(p + "/"))) return NextResponse.next({ request: { headers } });
 
   const claims = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
   const user = claims ? await loadUser(claims.userId) : null;
