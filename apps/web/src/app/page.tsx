@@ -43,7 +43,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   };
 
   return (
-    <>
+    <div className="fixed-page">
       <AutoRefresh seconds={15} />
       <div className="head">
         <div>
@@ -100,6 +100,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         ))}
       </div>
 
+      <div className="scroll-pane">
       {all.length === 0 ? (
         <div className="card empty">
           <h3>No domains yet</h3>
@@ -140,6 +141,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           })}
         </div>
       )}
-    </>
+      </div>
+    </div>
   );
 }

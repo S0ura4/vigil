@@ -84,6 +84,7 @@ export function CveBrowser({ initialFilters, initial, tabCounts, hasData }: {
   const [qInput, setQInput] = useState(initialFilters.q);
   const ctrl = useRef<AbortController | null>(null);
   const sentinel = useRef<HTMLDivElement>(null);
+  const pane = useRef<HTMLDivElement>(null); // the scrolling CVE list (desktop); plain block on phones
   const fRef = useRef(f);
   fRef.current = f;
 
@@ -101,6 +102,7 @@ export function CveBrowser({ initialFilters, initial, tabCounts, hasData }: {
     ctrl.current = c;
     setError(null);
     window.history.replaceState(null, "", `/security${toParams(next).size ? `?${toParams(next)}` : ""}`);
+    pane.current?.scrollTo({ top: 0 });
 
     const k = keyOf(next);
     const hit = views.get(k);
@@ -168,7 +170,10 @@ export function CveBrowser({ initialFilters, initial, tabCounts, hasData }: {
   useEffect(() => {
     const el = sentinel.current;
     if (!el) return;
-    const io = new IntersectionObserver((e) => e[0].isIntersecting && loadMore(), { rootMargin: "600px" });
+    // On desktop the list scrolls inside its own pane, so watch that pane; on phones the page scrolls.
+    const p = pane.current;
+    const root = p && /(auto|scroll)/.test(getComputedStyle(p).overflowY) ? p : null;
+    const io = new IntersectionObserver((e) => e[0].isIntersecting && loadMore(), { root, rootMargin: "600px" });
     io.observe(el);
     return () => io.disconnect();
   }, [loadMore]);
@@ -225,6 +230,7 @@ export function CveBrowser({ initialFilters, initial, tabCounts, hasData }: {
         {total != null && view.rows.length < total ? ` · showing ${view.rows.length}` : ""}
       </div>
 
+      <div className="scroll-pane cve-scroll" ref={pane}>
       {error && <div className="err" style={{ margin: "0 2px 8px" }}>{error}</div>}
 
       {loading && !view.rows.length ? (
@@ -248,6 +254,7 @@ export function CveBrowser({ initialFilters, initial, tabCounts, hasData }: {
           <button className="btn" disabled={more} onClick={loadMore}>{more ? "Loading…" : "Load more"}</button>
         </div>
       )}
+      </div>
     </>
   );
 }

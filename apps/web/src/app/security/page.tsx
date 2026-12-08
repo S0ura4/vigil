@@ -26,7 +26,7 @@ export default async function SecurityPage({ searchParams }: { searchParams: Pro
   const tabCounts: Record<Tab, number> = { foryou: stats.watched, exploited: stats.kev, critical: stats.critical, all: stats.total };
 
   return (
-    <>
+    <div className="fixed-page fixed-wide">
       <div className="head">
         <div>
           <h1>Security · CVEs</h1>
@@ -44,7 +44,7 @@ export default async function SecurityPage({ searchParams }: { searchParams: Pro
       </div>
 
       <div className="sec-layout">
-        <div style={{ minWidth: 0 }}>
+        <div className="pane-col">
           <CveBrowser
             initialFilters={{ q: f.q ?? "", tab: f.tab!, sev: f.sev ?? "", sort: f.sort ?? "", days: f.days ? String(f.days) : "" }}
             initial={{ ...first, total }}
@@ -53,7 +53,7 @@ export default async function SecurityPage({ searchParams }: { searchParams: Pro
           />
         </div>
 
-        <div style={{ display: "grid", gap: 12, alignContent: "start" }}>
+        <div className="side-col">
           <div className="card section">
             <h2>Fetch CVEs</h2>
             <CveFetch />
@@ -70,7 +70,7 @@ export default async function SecurityPage({ searchParams }: { searchParams: Pro
           </div>
         </div>
       </div>
-    </>
+    </div>
   );
 }
 
