@@ -1,5 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE, SESSION_TTL_MS, createSession, safeEqual } from "@/lib/session";
+import { getSql } from "@vigil/db";
+import { DUMMY_HASH, verifyPassword } from "@vigil/db/password";
+import { SESSION_COOKIE, cookieOptions, createSession } from "@/lib/session";
+import { forgetUser } from "@/lib/auth";
 
 // Simple in-memory brute-force brake: 10 failed attempts per IP per 15 minutes.
 const WINDOW_MS = 15 * 60 * 1000;
@@ -32,24 +35,25 @@ export async function POST(req: NextRequest) {
     return back(req, `/login?error=locked&next=${encodeURIComponent(next)}`);
   }
 
-  const user = String(form.get("username") ?? "");
+  const username = String(form.get("username") ?? "").trim().toLowerCase();
   const pass = String(form.get("password") ?? "");
-  const ok = safeEqual(user, process.env.ADMIN_USER ?? "") && safeEqual(pass, process.env.ADMIN_PASS ?? "");
+  const [row] = await getSql()<Array<{ id: string; password_hash: string; disabled: boolean; session_version: number }>>`
+    SELECT id, password_hash, disabled, session_version FROM users WHERE username = ${username}`;
+  // Always run one scrypt check, so an unknown username takes as long as a wrong password.
+  const passOk = await verifyPassword(pass, row?.password_hash ?? DUMMY_HASH);
+  const ok = !!row && passOk;
 
   if (!ok) {
     const cur = rec && Date.now() - rec.since < WINDOW_MS ? rec : { n: 0, since: Date.now() };
     fails.set(ip, { n: cur.n + 1, since: cur.since });
     return back(req, `/login?error=invalid&next=${encodeURIComponent(next)}`);
   }
+  if (row.disabled) return back(req, `/login?error=disabled&next=${encodeURIComponent(next)}`);
 
   fails.delete(ip);
+  await getSql()`UPDATE users SET last_login_at = now() WHERE id = ${row.id}`;
+  forgetUser(row.id);
   const res = back(req, next);
-  res.cookies.set(SESSION_COOKIE, await createSession(), {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: Math.floor(SESSION_TTL_MS / 1000),
-  });
+  res.cookies.set(SESSION_COOKIE, await createSession(row.id, row.session_version), cookieOptions());
   return res;
 }

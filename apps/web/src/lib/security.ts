@@ -10,19 +10,35 @@ import { db } from "./db";
  */
 
 export type Tab = "foryou" | "exploited" | "critical" | "all";
-export type CveFilters = { q?: string; tab?: Tab; sev?: string; sort?: string; page?: number; days?: number };
+export type CveFilters = { q?: string; tab?: Tab; sev?: string; sort?: string; days?: number };
 export type CveListRow = Pick<Cve, "id" | "title" | "description" | "cvssScore" | "cvssSeverity" | "kev" | "epss" | "affected" | "priority"> & {
   published: string | null; watchTerms: string[];
 };
 
-export const PAGE_SIZE = 40;
+/** First screen shows this many; the list then loads more as you scroll. */
+export const PAGE_SIZE = 15;
+export const MAX_PAGE = 50;
 
-// ---------------------------------------------------------------- tiny TTL cache
-const cache = new Map<string, { at: number; v: unknown }>();
+// ---------------------------------------------------------------- stale-while-revalidate cache
+// A hit older than its TTL is still returned instantly; a single background refresh replaces it.
+// So after the first load nobody waits on counts/stats again, even right after a sync.
+type Entry = { at: number; v: unknown; refreshing?: Promise<void> };
+const g = globalThis as unknown as { __vigilCveCache?: Map<string, Entry> };
+const cache = (g.__vigilCveCache ??= new Map());
+const MAX_KEYS = 500;
+
 async function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>): Promise<T> {
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < ttlMs) return hit.v as T;
+  if (hit) {
+    if (Date.now() - hit.at > ttlMs && !hit.refreshing) {
+      hit.refreshing = fn()
+        .then((v) => { cache.set(key, { at: Date.now(), v }); })
+        .catch(() => { hit.refreshing = undefined; });
+    }
+    return hit.v as T;
+  }
   const v = await fn();
+  if (cache.size >= MAX_KEYS) cache.delete(cache.keys().next().value!); // drop oldest
   cache.set(key, { at: Date.now(), v });
   return v;
 }
@@ -30,7 +46,25 @@ async function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>): Prom
 export const invalidateCveCache = () => cache.clear();
 
 // ---------------------------------------------------------------- list / search
-export async function searchCves(f: CveFilters) {
+const TABS: Tab[] = ["foryou", "exploited", "critical", "all"];
+
+/** URL params → filters. With a search, look through everything unless a tab was picked; otherwise start on "For you". */
+export function parseFilters(p: URLSearchParams | Record<string, string | undefined>): CveFilters {
+  const get = (k: string) => (p instanceof URLSearchParams ? p.get(k) : p[k]) ?? undefined;
+  const q = get("q")?.trim().slice(0, 200) || undefined;
+  const t = get("tab") as Tab | undefined;
+  const sev = get("sev");
+  const sort = get("sort");
+  return {
+    q,
+    tab: t && TABS.includes(t) ? t : q ? "all" : "foryou",
+    sev: sev && ["CRITICAL", "HIGH", "MEDIUM", "LOW"].includes(sev) ? sev : undefined,
+    sort: sort === "cvss" || sort === "epss" ? sort : undefined,
+    days: [7, 30].includes(Number(get("days"))) ? Number(get("days")) : undefined,
+  };
+}
+
+function buildQuery(f: CveFilters) {
   const where: SQL[] = [sql`true`];
   const q = f.q?.trim().toLowerCase();
   if (q) {
@@ -48,24 +82,38 @@ export async function searchCves(f: CveFilters) {
     f.sort === "cvss" ? sql`cves.cvss_score DESC NULLS LAST, cves.sort_date DESC NULLS LAST`
     : f.sort === "epss" ? sql`cves.epss DESC NULLS LAST, cves.sort_date DESC NULLS LAST`
     : tab === "exploited" ? sql`cves.kev_added DESC NULLS LAST`
-    : tab === "foryou" ? sql`cves.priority DESC, cves.sort_date DESC NULLS LAST` // priority items first
+    : tab === "foryou" ? sql`cves.priority DESC NULLS LAST, cves.sort_date DESC NULLS LAST` // priority items first
     : sql`cves.sort_date DESC NULLS LAST`;
   const exactFirst = q && /^cve-\d{4}-\d+$/.test(q) ? sql`(lower(cves.id) = ${q}) DESC, ` : sql``;
 
-  const page = Math.max(1, f.page ?? 1);
   const cond = sql.join(where, sql` AND `);
-  const [rows, [{ n }]] = await Promise.all([
-    db().execute(sql`
-      SELECT id, title, left(description, 300) AS description, cvss_score AS "cvssScore", cvss_severity AS "cvssSeverity",
-             kev, epss, affected[1:4] AS affected, priority, watch_terms AS "watchTerms", sort_date AS published
-      FROM cves WHERE ${cond}
-      ORDER BY ${exactFirst}${order}
-      LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}
-    `) as unknown as Promise<CveListRow[]>,
-    cached(`count:${JSON.stringify({ ...f, page: 0, sort: 0 })}`, 60_000, () =>
-      db().execute(sql`SELECT count(*)::int AS n FROM cves WHERE ${cond}`) as unknown as Promise<Array<{ n: number }>>),
-  ]);
-  return { rows, total: n, page };
+  return { cond, order: sql`${exactFirst}${order}` };
+}
+
+/** One slice of the list. Fetches limit+1 rows to know whether there is more, without counting. */
+export async function searchCves(f: CveFilters, offset = 0, limit = PAGE_SIZE) {
+  const { cond, order } = buildQuery(f);
+  limit = Math.min(Math.max(1, limit), MAX_PAGE);
+  offset = Math.max(0, offset);
+  const rows = (await db().execute(sql`
+    SELECT id, title, left(description, 300) AS description, cvss_score AS "cvssScore", cvss_severity AS "cvssSeverity",
+           kev, epss, affected[1:4] AS affected, priority, watch_terms AS "watchTerms", sort_date AS published
+    FROM cves WHERE ${cond}
+    ORDER BY ${order}
+    LIMIT ${limit + 1} OFFSET ${offset}
+  `)) as unknown as CveListRow[];
+  const hasMore = rows.length > limit;
+  return { rows: hasMore ? rows.slice(0, limit) : rows, hasMore, nextOffset: offset + Math.min(rows.length, limit) };
+}
+
+/** Total for the "N results" line. Cached (stale-while-revalidate) because it's a full count. */
+export function countCves(f: CveFilters) {
+  const key = `count:${JSON.stringify({ q: f.q?.trim().toLowerCase() || "", tab: f.tab, sev: f.sev, days: f.days })}`;
+  return cached(key, 60_000, async () => {
+    const { cond } = buildQuery(f);
+    const [{ n }] = (await db().execute(sql`SELECT count(*)::int AS n FROM cves WHERE ${cond}`)) as unknown as Array<{ n: number }>;
+    return n;
+  });
 }
 
 // ---------------------------------------------------------------- header numbers (cached)
@@ -92,11 +140,13 @@ export function cveStats() {
 }
 
 export function watchlist() {
+  // unnest + group is ~15x faster than joining every term against every CVE's array.
   return cached("watchlist", 60_000, () =>
     db().execute(sql`
-      SELECT w.term, count(c.id)::int AS n
-      FROM cve_watchlist w LEFT JOIN cves c ON w.term = ANY (c.watch_terms)
-      GROUP BY w.term ORDER BY w.term
+      SELECT w.term, coalesce(m.n, 0)::int AS n
+      FROM cve_watchlist w
+      LEFT JOIN (SELECT unnest(watch_terms) AS term, count(*) AS n FROM cves WHERE cardinality(watch_terms) > 0 GROUP BY 1) m USING (term)
+      ORDER BY w.term
     `) as unknown as Promise<Array<{ term: string; n: number }>>);
 }
 

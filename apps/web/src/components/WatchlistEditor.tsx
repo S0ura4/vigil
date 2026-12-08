@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { cveDataChanged } from "./CveBrowser";
 
 /** Watchlist of products / keywords. CVEs mentioning these words get the "Watched" badge; with KEV / CVSS≥9 / EPSS≥10% they are "Priority". */
 export function WatchlistEditor({ items }: { items: { term: string; n: number }[] }) {
@@ -18,10 +19,12 @@ export function WatchlistEditor({ items }: { items: { term: string; n: number }[
     setBusy(false);
     if (!res.ok) return setErr((await res.json().catch(() => ({}))).error ?? `HTTP ${res.status}`);
     setText("");
+    cveDataChanged();
     router.refresh();
   }
   async function remove(term: string) {
     await fetch(`/api/cve/watchlist?term=${encodeURIComponent(term)}`, { method: "DELETE" });
+    cveDataChanged();
     router.refresh();
   }
 

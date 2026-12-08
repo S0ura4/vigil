@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { cveDataChanged } from "./CveBrowser";
 
 type Row = { id: string; status: string; title?: string | null; description?: string; cvssScore?: number | null; cvssSeverity?: string | null; kev?: boolean; error?: string };
 type Resp = { source: string | null; found: number; truncated: boolean; later: number; results: Row[]; error?: string };
@@ -33,6 +34,7 @@ export function CveFetch() {
     setBusy(false);
     if (!r.ok) return setErr(j.error ?? `HTTP ${r.status}`);
     setRes(j);
+    cveDataChanged();
     router.refresh();
   }
 

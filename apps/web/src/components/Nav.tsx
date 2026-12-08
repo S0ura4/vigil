@@ -10,11 +10,12 @@ const ITEMS: Array<{ href: string; label: string; soon?: boolean }> = [
   { href: "/recipients", label: "Recipients" },
 ];
 
-export function Nav() {
+export function Nav({ role }: { role?: string }) {
   const path = usePathname();
+  const items = role === "admin" ? [...ITEMS, { href: "/users", label: "Users" }] : ITEMS;
   return (
     <nav className="nav">
-      {ITEMS.map((i) => {
+      {items.map((i) => {
         const active = i.href === "/" ? path === "/" || path.startsWith("/monitors") : path.startsWith(i.href);
         return (
           <Link key={i.href} href={i.href} className={active ? "active" : ""}>

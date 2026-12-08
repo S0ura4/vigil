@@ -132,7 +132,7 @@ export function SiteIntel({ id, row }: { id: string; row: Row }) {
               <table className="table compact">
                 <tbody>
                   {Object.entries(d.http.headers).map(([k, v]) => (
-                    <tr key={k}><td className="mono" style={{ width: 240, color: "var(--text-3)" }}>{k}</td><td className="mono wrap" style={{ fontSize: 12 }}>{v}</td></tr>
+                    <tr key={k}><td className="mono" style={{ width: "min(240px, 40%)", color: "var(--text-3)" }}>{k}</td><td className="mono wrap" style={{ fontSize: 12 }}>{v}</td></tr>
                   ))}
                 </tbody>
               </table>

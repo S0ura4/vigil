@@ -70,7 +70,7 @@ export function AddMonitors() {
               />
               <small>Bare domains get https:// added. Use “Name | URL” to set a display name.</small>
             </div>
-            <div className="row3" style={{ gridTemplateColumns: "1fr 2fr" }}>
+            <div className="row3 row-1-2">
               <div className="field">
                 <label>Interval</label>
                 <select className="select" value={interval} onChange={(e) => setInterval_(Number(e.target.value))}>

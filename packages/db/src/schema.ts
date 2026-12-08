@@ -1,6 +1,7 @@
 import {
   pgTable, pgEnum, uuid, text, integer, boolean, timestamp, jsonb, bigserial, index, primaryKey, real, date,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 /** Lifecycle state of a monitor (drives alerting). */
 export const monitorStatus = pgEnum("monitor_status", ["unknown", "up", "pending", "down", "paused"]);
@@ -172,8 +173,11 @@ export const cves = pgTable("cves", {
   index("cves_published_idx").on(t.published),
   index("cves_kev_idx").on(t.kev),
   index("cves_epss_updated_idx").on(t.epssUpdated),
-  index("cves_sort_date_idx").on(t.sortDate),
+  // Index order matches the list queries (DESC NULLS LAST), so "newest 15" is an index walk, not a sort of every row.
+  index("cves_sort_date_idx").on(t.sortDate.desc().nullsLast()),
   index("cves_priority_idx").on(t.priority, t.sortDate),
+  index("cves_foryou_idx").on(t.priority.desc(), t.sortDate.desc().nullsLast()).where(sql`cardinality(${t.watchTerms}) > 0`),
+  index("cves_kev_added_idx").on(t.kevAdded.desc().nullsLast()).where(sql`${t.kev}`),
 ]);
 
 /** Words to watch (your stack). A CVE matches when a term appears as a word in its id / description / affected list. */
@@ -199,3 +203,27 @@ export const siteIntel = pgTable("site_intel", {
 });
 
 export type Cve = typeof cves.$inferSelect;
+
+// ---------------------------------------------------------------- Users / account types
+
+/**
+ * admin  = everything, including managing users
+ * editor = add/edit monitors, recipients, CVE watchlist and fetches
+ * viewer = read-only
+ */
+export const userRole = pgEnum("user_role", ["admin", "editor", "viewer"]);
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  username: text("username").notNull().unique(),          // stored lowercase
+  name: text("name"),
+  passwordHash: text("password_hash").notNull(),          // scrypt$N$r$p$salt$hash
+  role: userRole("role").notNull().default("viewer"),
+  disabled: boolean("disabled").notNull().default(false),
+  sessionVersion: integer("session_version").notNull().default(1), // bump to sign the user out everywhere
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+});
+
+export type User = typeof users.$inferSelect;
+export type UserRole = (typeof userRole.enumValues)[number];

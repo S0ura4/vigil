@@ -23,7 +23,7 @@ export default async function UpstreamPage() {
           <p>Official status from each provider, polled every ~90s. Transitions alert you; Microsoft issues also go to Telegram.</p>
         </div>
       </div>
-      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(420px, 1fr))" }}>
+      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(420px, 100%), 1fr))" }}>
         {rows.map(({ p, s }) => {
           const t = TONE[s?.indicator ?? "unknown"] ?? TONE.unknown;
           return (

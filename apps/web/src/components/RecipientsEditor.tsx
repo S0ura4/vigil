@@ -29,7 +29,7 @@ export function RecipientsEditor({ initial }: { initial: R[] }) {
 
   return (
     <div style={{ display: "grid", gap: 12 }}>
-      <div className="card section" style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr auto", gap: 10, alignItems: "end" }}>
+      <div className="card section recip-form">
         <div className="field"><label>Name</label><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ops on-call" /></div>
         <div className="field"><label>Email</label><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ops@milologic.com" onKeyDown={(e) => e.key === "Enter" && add()} /></div>
         <button className="btn primary" onClick={add} disabled={!email}>Add</button>

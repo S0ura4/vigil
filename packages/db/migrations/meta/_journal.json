@@ -22,6 +22,13 @@
       "when": 1796702094915,
       "tag": "0002_eager_dormammu",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796719862470,
+      "tag": "0003_simple_magma",
+      "breakpoints": true
     }
   ]
 }

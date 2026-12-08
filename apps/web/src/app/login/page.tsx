@@ -1,17 +1,20 @@
 import type { Metadata } from "next";
+import { LiquidGlass } from "@/components/LiquidGlass";
 
 export const metadata: Metadata = { title: "Sign in · Vigil" };
 
 const ERRORS: Record<string, string> = {
   invalid: "Wrong username or password.",
   locked: "Too many failed attempts. Try again in 15 minutes.",
+  disabled: "This account is disabled. Ask an admin to re-enable it.",
 };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
   const { next = "/", error } = await searchParams;
   return (
     <div className="login-wrap">
-      <form className="card login-card" method="post" action="/api/auth/login">
+      <LiquidGlass className="login-card" radius={24}>
+      <form className="login-form" method="post" action="/api/auth/login">
         <div className="brand login-brand">
           <span className="brand-mark" aria-hidden />
           Vigil
@@ -29,6 +32,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </div>
         <button className="btn primary login-btn" type="submit">Sign in</button>
       </form>
+      </LiquidGlass>
     </div>
   );
 }

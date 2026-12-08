@@ -1,5 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import { Nav } from "@/components/Nav";
+import { H_ACTOR, H_NAME, H_ROLE } from "@/lib/auth";
+import { ImpersonationBar } from "@/components/ImpersonationBar";
+import { GlassBackdrop, LiquidGlass } from "@/components/LiquidGlass";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -8,20 +12,38 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#07090c", viewportFit: "cover" };
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const h = await headers();
+  const role = h.get(H_ROLE) ?? "";
+  const username = h.get(H_NAME) ?? "";
+  const actor = h.get(H_ACTOR);
   return (
     <html lang="en">
       <body>
+        <GlassBackdrop />
         <div className="shell">
-          <aside className="side">
+          <LiquidGlass as="aside" className="side" radius={22}>
             <div className="brand">
               <span className="brand-mark" aria-hidden />
               Vigil
             </div>
-            <Nav />
-            <div className="side-foot"><form method="post" action="/api/auth/logout"><button className="logout" type="submit">Sign out</button></form>v0.1 · self-hosted</div>
-          </aside>
-          <main className="main">{children}</main>
+            <Nav role={role} />
+            <div className="side-foot">
+              {username && (
+                <a href="/account" className="whoami" title="Your account">
+                  <span className="whoami-name">{username}</span> <span className={`pill role-${role}`}>{role}</span>
+                </a>
+              )}
+              <form method="post" action="/api/auth/logout"><button className="logout" type="submit">Sign out</button></form>
+              v0.4 · self-hosted
+            </div>
+          </LiquidGlass>
+          <main className="main">
+            {actor && <ImpersonationBar actor={actor} username={username} role={role} />}
+            {children}
+          </main>
         </div>
       </body>
     </html>
