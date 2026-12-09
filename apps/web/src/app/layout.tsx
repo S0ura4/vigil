@@ -50,7 +50,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 </button>
               </form>
               {username && <MeMenu username={username} role={role} />}
-              <span className="nav-label side-ver">v0.8 · self-hosted</span>
+              <span className="nav-label side-ver">v0.21 · self-hosted</span>
             </div>
           </LiquidGlass>
           </div>

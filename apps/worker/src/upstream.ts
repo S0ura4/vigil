@@ -69,19 +69,30 @@ export function parseMicrosoftPublic(consumer: any[], mac: any): UpstreamSnapsho
 
 // ---------- poller ----------
 
-async function fetchSnapshot(kind: string, url: string): Promise<UpstreamSnapshot | null> {
-  const get = async (u: string) => {
-    const r = await fetch(u, { signal: AbortSignal.timeout(15_000), headers: { accept: "application/json" } });
+// One quick retry for network-level blips ("fetch failed", resets, timeouts). An HTTP error status
+// is a real answer from the provider, so it is not retried.
+async function fetchJson(u: string): Promise<any> {
+  for (let attempt = 1; ; attempt++) {
+    let r: Response;
+    try {
+      r = await fetch(u, { signal: AbortSignal.timeout(15_000), headers: { accept: "application/json" } });
+    } catch (e) {
+      if (attempt >= 2) throw e;
+      await new Promise((ok) => setTimeout(ok, 3_000));
+      continue;
+    }
     if (!r.ok) throw new Error(`HTTP ${r.status} from ${u}`);
     return r.json();
-  };
+  }
+}
+
+async function fetchSnapshot(kind: string, url: string): Promise<UpstreamSnapshot | null> {
+  const get = fetchJson;
   if (kind === "ms-public") {
     const [consumer, mac] = await Promise.all([get(`${url}/m365Consumer`), get(`${url}/mac`)]);
     return parseMicrosoftPublic(consumer as any[], mac);
   }
-  const res = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: { accept: "application/json" } });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const j = await res.json();
+  const j = await fetchJson(url);
   return kind === "statuspage" ? parseStatuspage(j) : parseGoogle(j as any[]);
 }
 

@@ -924,3 +924,12 @@ body { color: var(--text); line-height: 1.55; letter-spacing: 0.005em; }
 /* v0.20 backoff */
 .backoff-note { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; font-size: 13px; color: #f3d59b; background: rgba(245,158,11,.08); border: 1px solid rgba(245,158,11,.28); }
 .backoff-tag { color: #e6b450; }
+
+/* v0.21: response chart has a narrow twin for phones (readable axis text) */
+.lat-narrow { display: none; }
+@media (max-width: 600px) { .lat-wide { display: none; } .lat-narrow { display: block; } }
+/* v0.21: on touch screens the always-visible pin/drag tools sat on the status chip; park them bottom-right */
+@media (hover: none) {
+  .sort-tools { top: auto; bottom: 12px; right: 12px; }
+  .sort-item .spark { visibility: hidden; }
+}

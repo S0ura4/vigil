@@ -28,6 +28,10 @@ export function Notifier() {
   const [dismissed, setDismissed] = useState<string[]>([]);
   const [recovered, setRecovered] = useState<Array<{ id: string; name: string }>>([]);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  // Portals only after mount: rendering one during hydration (where the server rendered nothing)
+  // is a hydration mismatch (#418). React then drops the streamed HTML and every later
+  // streamed segment fails with "null.parentNode" (hundreds per load on Overview).
+  const [mounted, setMounted] = useState(false);
   const prevDown = useRef<Map<string, string> | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -48,6 +52,7 @@ export function Notifier() {
   }, []);
 
   useEffect(() => {
+    setMounted(true);
     setSlot(document.getElementById("notif-slot"));
     try { setDismissed(JSON.parse(localStorage.getItem(DISMISSED) ?? "[]")); } catch {}
     load();
@@ -153,7 +158,7 @@ export function Notifier() {
   return (
     <>
       {slot && createPortal(bell, slot)}
-      {typeof document !== "undefined" && createPortal(overlay, document.body)}
+      {mounted && createPortal(overlay, document.body)}
     </>
   );
 }
