@@ -3,8 +3,8 @@ import { IMP_COOKIE, SESSION_COOKIE, verifyImpersonation, verifySession } from "
 import { allowed, loadUser, H_ACTOR, H_NAME, H_ROLE, H_USER } from "@/lib/auth";
 import { ARTICLES } from "@/lib/articles";
 
-/** Session gate: everything except /login and the login endpoint needs a valid session for an active user. */
-const PUBLIC = ["/login", "/api/auth/login", "/signup", "/api/auth/signup", "/welcome", "/check"];
+/** Session gate: everything else needs a valid session for an active user. Logout is open so it also works after the session has ended. */
+const PUBLIC = ["/login", "/api/auth/login", "/api/auth/logout", "/signup", "/api/auth/signup", "/welcome", "/check"];
 // Whole subtrees that are public: the blog and the signed-out API (rate limited in the handlers).
 const PUBLIC_PREFIX = ["/blog", "/api/public"];
 
