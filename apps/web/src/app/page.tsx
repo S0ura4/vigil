@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { listMonitors, openIncidents } from "@/lib/queries";
 import { currentUser } from "@/lib/auth";
 import { CATEGORIES, ago, categoryLabel, categoryTone, host, pct } from "@/lib/format";
@@ -7,7 +7,10 @@ import { Sparkline, UptimeBar } from "@/components/viz";
 import { AddMonitors } from "@/components/AddMonitors";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { SortableGrid } from "@/components/SortableGrid";
+import { ViewSwitch } from "@/components/ViewSwitch";
+import { groupByServer } from "@/lib/agents";
 import { getSql } from "@vigil/db";
+import { diskPct, memPct } from "@vigil/db/checkup";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +50,12 @@ export default async function Overview({ searchParams }: { searchParams: Promise
     .filter((m) => (!cat || m.state?.category === cat) && (!tag || m.tags.includes(tag)))
     .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 
+  // Servers are admin only, like the Servers page. The switch appears once one is connected.
+  const servers = me.role === "admin" ? await groupByServer(everything) : [];
+  const byServer = servers.length > 0 && (await cookies()).get("vigil_view")?.value === "servers";
+  const filtered = !!cat || !!tag;
+  const groups = byServer ? serverSections(servers, all, shown, filtered) : undefined;
+
   const qs = (k: "cat" | "tag", v?: string) => {
     const p = new URLSearchParams();
     const next = { cat, tag, [k]: v };
@@ -80,6 +89,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       </div>
 
       <div className="toolbar">
+        {servers.length > 0 && <ViewSwitch view={byServer ? "servers" : "all"} />}
         <Link className={`chip ${!cat ? "on" : ""}`} href={qs("cat", undefined)}>All <span className="n">{all.length}</span></Link>
         {CATEGORIES.filter((c) => counts.get(c.id)).map((c) => (
           <Link key={c.id} className={`chip ${cat === c.id ? "on" : ""}`} href={qs("cat", cat === c.id ? undefined : c.id)}>
@@ -100,7 +110,8 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         </div>
       ) : (
         <SortableGrid
-          dragEnabled={!cat && !tag}
+          dragEnabled={!filtered}
+          groups={groups}
           initialPinned={pins.map((p) => p.monitor_id)}
           cards={shown.map((m) => {
             const status = m.paused ? "paused" : m.state?.status ?? "unknown";
@@ -138,4 +149,39 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       </div>
     </div>
   );
+}
+
+type Row = Awaited<ReturnType<typeof listMonitors>>[number];
+
+/** One section per server, the ones with a site down first; sites with no known server go last. */
+function serverSections(servers: Awaited<ReturnType<typeof groupByServer>>, all: Row[], shown: Row[], filtered: boolean) {
+  const downIn = (ms: Row[]) => ms.filter((m) => !m.paused && m.state?.status === "down").length;
+  const tally = (ms: Row[]) => {
+    const down = downIn(ms);
+    return <span className="dim">{ms.length} site{ms.length === 1 ? "" : "s"}{down > 0 && <> · <b className="bad">{down} down</b></>}</span>;
+  };
+  const sections = servers.map((s) => ({ s, mine: all.filter((m) => s.monitorIds.includes(m.id)) }))
+    .sort((a, b) => Number(downIn(b.mine) > 0) - Number(downIn(a.mine) > 0))
+    .map(({ s, mine }) => ({
+      id: s.id, ids: shown.filter((m) => s.monitorIds.includes(m.id)).map((m) => m.id),
+      head: (
+        <div className="srv-group-head">
+          <h2><span className={`dot ${s.live ? "up" : "unknown"}`} title={s.live ? "Server is reporting" : "Server is not reporting"} /> <Link href="/servers">{s.name}</Link></h2>
+          {tally(mine)}
+          {!s.live ? <span className="dim">not reporting, last seen {ago(s.lastSeenAt)}</span>
+            : s.server && <span className="dim">memory {memPct(s.server)}% · disk {Math.max(0, ...s.server.disks.map(diskPct))}% · load {s.server.load[0]} on {s.server.cpus} cores</span>}
+          {s.notLinked > 0 && <Link href="/servers" className="link" title="Link them on the Servers page to see their logs and checkups">{s.notLinked} not linked for logs</Link>}
+        </div>
+      ),
+      foot: !filtered && s.notMonitored.length > 0 ? <p className="dim srv-group-foot">Also on this server, not monitored: {s.notMonitored.join(", ")}</p> : null,
+    }))
+    .filter((g) => !filtered || g.ids.length > 0);
+  const placed = new Set(servers.flatMap((s) => s.monitorIds));
+  const rest = all.filter((m) => !placed.has(m.id));
+  const restShown = shown.filter((m) => !placed.has(m.id));
+  if (restShown.length) sections.push({
+    id: "none", ids: restShown.map((m) => m.id), foot: null,
+    head: <div className="srv-group-head"><h2>No connected server</h2>{tally(rest)}<Link href="/servers" className="link">Connect a server</Link></div>,
+  });
+  return sections;
 }

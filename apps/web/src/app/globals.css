@@ -966,3 +966,12 @@ body { color: var(--text); line-height: 1.55; letter-spacing: 0.005em; }
 .srv-cmd code { overflow-wrap: anywhere; font-size: 12px; }
 @media (max-width: 900px) { .srv-cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .srv-issues > div { grid-template-columns: minmax(0, 1fr); gap: 4px; } .srv-form { flex-wrap: wrap; } .srv-form .input { max-width: none; } .srv-tops { grid-template-columns: minmax(0, 1fr); } .srv-probe { grid-template-columns: auto minmax(0, 1fr); } .srv-probe > :last-child { grid-column: 2; text-align: left; } }
+
+/* Overview grouped by server */
+.view-switch { margin-right: 4px; }
+.srv-group { display: grid; gap: 14px; }
+.srv-group + .srv-group { margin-top: 14px; padding-top: 20px; border-top: 1px solid var(--glass-line); }
+.srv-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 13px; }
+.srv-group-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; }
+.srv-group-head .bad { color: var(--bad); }
+.srv-group-foot { margin: 0; font-size: 13px; overflow-wrap: anywhere; }

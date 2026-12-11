@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 type Card = { id: string; name: string; search: string; node: ReactNode };
+type Group = { id: string; head: ReactNode; foot?: ReactNode; ids: string[] };
 
 const PinIcon = ({ on }: { on: boolean }) => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -17,9 +18,10 @@ const Grip = () => (
 /**
  * Overview cards with per-user pins and drag-to-reorder.
  * Pinned cards: your order, drag to rearrange. Others: automatic order (worst first).
+ * With groups, each group gets its own section: pinned cards come first inside it and there is no dragging.
  * Drag a card into the pinned area to pin it, out of it to unpin. Arrow keys on the handle move it too.
  */
-export function SortableGrid({ cards, initialPinned, dragEnabled }: { cards: Card[]; initialPinned: string[]; dragEnabled: boolean }) {
+export function SortableGrid({ cards, initialPinned, dragEnabled, groups }: { cards: Card[]; initialPinned: string[]; dragEnabled: boolean; groups?: Group[] }) {
   const byId = new Map(cards.map((c) => [c.id, c]));
   const [pinned, setPinned] = useState(() => initialPinned.filter((id) => byId.has(id)));
   const [dragId, setDragId] = useState<string | null>(null);
@@ -37,7 +39,7 @@ export function SortableGrid({ cards, initialPinned, dragEnabled }: { cards: Car
   }, []);
   const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = (id: string) => !terms.length || terms.every((t) => byId.get(id)!.search.includes(t));
-  const canDrag = dragEnabled && !terms.length;
+  const canDrag = dragEnabled && !terms.length && !groups;
   const others = cards.filter((c) => !pinned.includes(c.id)).map((c) => c.id); // keep the server's worst-first order
 
   // ---- FLIP: remember where cards were, animate them to where they land.
@@ -168,7 +170,18 @@ export function SortableGrid({ cards, initialPinned, dragEnabled }: { cards: Car
         <input ref={searchRef} className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sites by name, domain or tag" aria-label="Search sites" />
         {q ? <span className="dim site-count">{shownPinned.length + shownOthers.length} of {cards.length}</span> : <span className="kbd" aria-hidden>/</span>}
       </div>
-      {showPinZone && (
+      {groups?.map((g) => {
+        const ids = [...shownPinned, ...shownOthers].filter((id) => g.ids.includes(id));
+        if (terms.length && !ids.length) return null;
+        return (
+          <section key={g.id} className="srv-group">
+            {g.head}
+            {ids.length > 0 && <div className="grid sort-zone">{ids.map((id) => item(id, pinned.includes(id)))}</div>}
+            {!terms.length && g.foot}
+          </section>
+        );
+      })}
+      {!groups && showPinZone && (
         <>
           <div className="sort-head"><span>Pinned</span>{canDrag && <span className="dim">drag ⋮⋮ to reorder{saving ? " · saving…" : ""}</span>}</div>
           <div className="grid sort-zone pinned-zone" data-zone="pinned">
@@ -178,7 +191,7 @@ export function SortableGrid({ cards, initialPinned, dragEnabled }: { cards: Car
           {shownOthers.length > 0 && <div className="sort-head"><span>All sites</span><span className="dim">worst first</span></div>}
         </>
       )}
-      <div className="grid sort-zone" data-zone="others">{shownOthers.map((id) => item(id, false))}</div>
+      {!groups && <div className="grid sort-zone" data-zone="others">{shownOthers.map((id) => item(id, false))}</div>}
       {terms.length > 0 && shownPinned.length + shownOthers.length === 0 && <div className="card empty">No site matches “{q}”.</div>}
     </div>
   );

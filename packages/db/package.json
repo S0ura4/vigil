@@ -16,7 +16,8 @@
     "./memes": "./src/memes.ts",
     "./news": "./src/news.ts",
     "./checkup": "./src/checkup.ts",
-    "./expected": "./src/expected.ts"
+    "./expected": "./src/expected.ts",
+    "./hosting": "./src/hosting.ts"
   },
   "scripts": {
     "generate": "drizzle-kit generate",

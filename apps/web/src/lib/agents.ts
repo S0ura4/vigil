@@ -2,7 +2,10 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { getSql } from "@vigil/db";
 import { cleanServer, cleanSites, type FoundSite, type ServerInfo } from "@vigil/db/checkup";
+import { bareHost, placeSites } from "@vigil/db/hosting";
 import { currentUser } from "./auth";
+
+export { bareHost };
 
 /*
  * Connected servers. The agent on a server calls /api/agent/* with its own token; admins manage servers on /servers.
@@ -16,7 +19,6 @@ const MAX_BODY = 600_000;
 export const newSecret = (bytes = 32) => randomBytes(bytes).toString("hex");
 export const hashSecret = (s: string) => createHash("sha256").update(s).digest("hex");
 export const isId = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
-export const bareHost = (h: string) => h.toLowerCase().replace(/^www\./, "");
 /** Timestamps come back from raw queries as Postgres text; browsers want ISO. */
 export const iso = (d: string | Date | null) => (d ? new Date(d).toISOString() : null);
 export const audit = (msg: string) => console.log(`[audit] ${new Date().toISOString()} ${msg}`);
@@ -82,4 +84,31 @@ export async function listServers(): Promise<ServerRow[]> {
       return { ...s, monitorId: m?.id ?? null, monitorName: m?.name ?? null, linked: l?.agent_id === r.id, linkedElsewhere: l && l.agent_id !== r.id ? l.agent : null };
     }),
   }));
+}
+
+/** Not heard from for this long = shown as not reporting. */
+const QUIET_MS = 90_000;
+export type ServerGroup = { id: string; name: string; live: boolean; lastSeenAt: string | null; server: ServerInfo | null; monitorIds: string[]; notLinked: number; notMonitored: string[] };
+
+/** Connected servers with the monitors that run on each, for the Overview. Give it every monitor, or "not monitored" will be wrong. Admins only. */
+export async function groupByServer(monitors: Array<{ id: string; url: string }>): Promise<ServerGroup[]> {
+  const q = getSql();
+  const [rows, links] = await Promise.all([
+    q<Array<{ id: string; name: string; last_seen_at: string | null; server: unknown; sites: unknown }>>`
+      SELECT id, name, last_seen_at, server, sites FROM agents WHERE token_hash IS NOT NULL ORDER BY name`,
+    q<Array<{ monitor_id: string; agent_id: string }>>`SELECT monitor_id, agent_id FROM agent_links`,
+  ]);
+  const servers = rows.map((r) => ({ ...r, hosts: cleanSites(r.sites).map((s) => s.host) }));
+  const linkOf = new Map(links.map((l) => [l.monitor_id, l.agent_id]));
+  const placed = placeSites(monitors, servers, linkOf);
+  const monitored = new Set(monitors.flatMap((m) => (URL.canParse(m.url) ? [bareHost(new URL(m.url).hostname)] : [])));
+  return servers.map((s) => {
+    const monitorIds = monitors.filter((m) => placed.get(m.id) === s.id).map((m) => m.id);
+    return {
+      id: s.id, name: s.name, lastSeenAt: iso(s.last_seen_at), live: !!s.last_seen_at && Date.now() - new Date(s.last_seen_at).getTime() < QUIET_MS,
+      server: s.server ? cleanServer(s.server) : null, monitorIds,
+      notLinked: monitorIds.filter((id) => !linkOf.has(id)).length,
+      notMonitored: s.hosts.filter((h) => !monitored.has(bareHost(h))),
+    };
+  });
 }
