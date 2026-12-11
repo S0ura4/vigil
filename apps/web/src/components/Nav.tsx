@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ComponentType, SVGProps } from "react";
-import { IconSend, IconIncidents, IconMail, IconOverview, IconShield, IconUpstream, IconUsers } from "./Icons";
+import { IconSend, IconIncidents, IconMail, IconOverview, IconServer, IconShield, IconUpstream, IconUsers } from "./Icons";
 
 type Item = { href: string; label: string; icon: ComponentType<SVGProps<SVGSVGElement>> };
 const ITEMS: Item[] = [
@@ -17,7 +17,7 @@ const ITEMS: Item[] = [
 /** Icon rail on desktop (labels appear when the sidebar opens on hover/focus); icon + label chips on phones. */
 export function Nav({ role }: { role?: string }) {
   const path = usePathname();
-  const items = role === "admin" ? [...ITEMS, { href: "/users", label: "Users", icon: IconUsers }] : ITEMS;
+  const items = role === "admin" ? [...ITEMS, { href: "/servers", label: "Servers", icon: IconServer }, { href: "/users", label: "Users", icon: IconUsers }] : ITEMS;
   return (
     <nav className="nav" aria-label="Main">
       {items.map(({ href, label, icon: Icon }) => {

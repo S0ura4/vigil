@@ -16,6 +16,7 @@ import { currentUser } from "@/lib/auth";
 import { monitorAccess } from "@/lib/access";
 import { SiteRecipients } from "@/components/SiteRecipients";
 import { SharePanel } from "@/components/SharePanel";
+import { ServerPanel } from "@/components/ServerPanel";
 import { CheckTimeline, HourStrip } from "@/components/CheckTimeline";
 import { explain } from "@vigil/db/explain";
 import type { CheckDetail } from "@vigil/db/explain";
@@ -94,6 +95,13 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
 
       {/* Detail on demand: closed by default so the page reads at a glance. */}
       <div className="disclosures">
+        {me?.role === "admin" && (
+          <details className="card disclosure">
+            <summary><span className="disc-title">Server</span><span className="disc-meta">logs, containers, memory and disk, seen from the inside</span></summary>
+            <div className="disclosure-body"><ServerPanel id={m.id} /></div>
+          </details>
+        )}
+
         <details className="card disclosure">
           <summary>
             <span className="disc-title">Recent checks</span>

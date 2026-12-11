@@ -41,7 +41,8 @@ export async function loadUser(id: string): Promise<AuthUser | null> {
  */
 export function allowed(role: UserRole, method: string, pathname: string): boolean {
   const isUsers = pathname === "/users" || pathname.startsWith("/users/") || pathname.startsWith("/api/users");
-  if (isUsers) return role === "admin";
+  const isServers = pathname === "/servers" || pathname.startsWith("/servers/") || pathname.startsWith("/api/servers");
+  if (isUsers || isServers) return role === "admin";
   if (pathname.startsWith("/api/account/") || pathname === "/api/auth/logout") return true;
   // Personal layout (pins / order) is allowed for every role, viewers included.
   if (pathname === "/api/prefs/pins" || pathname === "/api/notifications") return true;

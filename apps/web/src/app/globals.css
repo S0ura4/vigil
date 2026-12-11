@@ -933,3 +933,36 @@ body { color: var(--text); line-height: 1.55; letter-spacing: 0.005em; }
   .sort-tools { top: auto; bottom: 12px; right: 12px; }
   .sort-item .spark { visibility: hidden; }
 }
+
+/* ===== v0.22 server checkups ===== */
+.srv { font-size: 13px; }
+.srv .sub-h { margin: 20px 0 8px; }
+.srv-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.srv-pick { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.srv-pick .select { flex: 1; min-width: 0; padding: 6px 10px; }
+.srv-verdict { display: grid; gap: 4px; margin-top: 12px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--glass-line-strong); background: rgba(255,255,255,.03); }
+.srv-verdict b { font-size: 15px; }
+.srv-verdict.ok { border-color: var(--ok-dim); } .srv-verdict.ok b { color: var(--ok); }
+.srv-verdict.warn { border-color: var(--warn-dim); } .srv-verdict.warn b { color: var(--warn); }
+.srv-verdict.bad { border-color: var(--bad-dim); } .srv-verdict.bad b { color: var(--bad); }
+.srv-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+.srv-probe { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.05); overflow-wrap: anywhere; }
+.srv-probe > :last-child { text-align: right; font-size: 12px; }
+.srv-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; margin: 0; }
+.srv-facts dt { color: var(--text-3); } .srv-facts dd { margin: 0; overflow-wrap: anywhere; }
+.srv-facts .bad { color: var(--bad); } .srv-facts .warn { color: var(--warn); }
+.srv-codes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 8px; }
+.srv-more summary { cursor: pointer; color: var(--text-2); }
+.srv-tops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.srv-tops ul, .srv-list { list-style: none; margin: 8px 0 0; padding: 0; font-size: 12px; }
+.srv-tops li, .srv-list li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; overflow-wrap: anywhere; }
+.srv-issues { display: grid; gap: 2px; max-height: 420px; overflow-y: auto; }
+.srv-issues > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; align-items: start; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,.05); }
+.srv-issues code { display: block; font-size: 12px; overflow-wrap: anywhere; }
+.srv-issues .pill { justify-self: start; }
+.srv-log { margin: 0; max-height: 360px; overflow: auto; padding: 12px; border-radius: 12px; background: rgba(0,0,0,.28); font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.srv-form { display: flex; gap: 10px; } .srv-form .input { max-width: 320px; }
+.srv-cmd { display: grid; gap: 8px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--glass-line-strong); border-radius: 12px; }
+.srv-cmd code { overflow-wrap: anywhere; font-size: 12px; }
+@media (max-width: 900px) { .srv-cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .srv-issues > div { grid-template-columns: minmax(0, 1fr); gap: 4px; } .srv-form { flex-wrap: wrap; } .srv-form .input { max-width: none; } .srv-tops { grid-template-columns: minmax(0, 1fr); } .srv-probe { grid-template-columns: auto minmax(0, 1fr); } .srv-probe > :last-child { grid-column: 2; text-align: left; } }

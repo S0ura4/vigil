@@ -9,7 +9,7 @@ import { config, log } from "./config";
  *      so once raw rows start being deleted the finished summary is never overwritten by a partial one.
  *   2. Only if that succeeded: delete raw checks older than RAW_RETENTION_HOURS (48h).
  *   3. Drop daily rollups and closed incidents older than HISTORY_RETENTION_DAYS (90),
- *      alert log rows older than LOG_RETENTION_DAYS (90), and test-send requests older than 30 days.
+ *      alert log rows older than LOG_RETENTION_DAYS (90), and test-send requests and server checkups older than 30 days.
  */
 export async function rollupAndPrune(db: Db) {
   const t0 = Date.now();
@@ -65,5 +65,6 @@ export async function rollupAndPrune(db: Db) {
   const incs = await del(sql`DELETE FROM incidents WHERE ended_at IS NOT NULL AND ended_at < now() - make_interval(days => ${config.historyDays})`);
   const logs = await del(sql`DELETE FROM alert_log WHERE at < now() - make_interval(days => ${config.logDays})`);
   const tests = await del(sql`DELETE FROM email_tests WHERE created_at < now() - interval '30 days'`);
+  await del(sql`DELETE FROM agent_reports WHERE kind <> 'auto' AND at < now() - interval '30 days'`);
   log("retention", `rolled up 3 days; deleted ${raw} raw checks, ${days} old daily rows, ${incs} incidents, ${logs} log rows, ${tests} test sends`, { ms: Date.now() - t0 });
 }

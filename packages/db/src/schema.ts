@@ -333,3 +333,48 @@ export const newsItems = pgTable("news_items", {
   postedAt: timestamp("posted_at", { withTimezone: true }),
   fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// ---------------------------------------------------------------- Server agents (read-only checkups from inside a server)
+
+/** One connected server. The agent calls out to Vigil; only hashes of its token and one-time code are stored. */
+export const agents = pgTable("agents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  tokenHash: text("token_hash").unique(),                 // null until the install command has been run
+  enrollHash: text("enroll_hash").unique(),               // one-time code, cleared when used
+  enrollExpiresAt: timestamp("enroll_expires_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references((): AnyPgColumn => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  hostname: text("hostname"),
+  version: text("version"),
+  sites: jsonb("sites").notNull().default([]),            // sites found in its nginx config: [{host, ports, php}]
+  server: jsonb("server"),                                // latest load / memory / disk
+});
+
+/** Which server a monitored site runs on. An agent may only report on sites linked to it. */
+export const agentLinks = pgTable("agent_links", {
+  monitorId: uuid("monitor_id").primaryKey().references(() => monitors.id, { onDelete: "cascade" }),
+  agentId: uuid("agent_id").notNull().references(() => agents.id, { onDelete: "cascade" }),
+  host: text("host").notNull(),
+  checkupAt: timestamp("checkup_at", { withTimezone: true }), // someone pressed "Run checkup"; cleared by the report
+}, (t) => [index("agent_links_agent_idx").on(t.agentId)]);
+
+/** Checkup results. auto = one row per site, replaced every few minutes; checkup / down are kept 30 days. */
+export const agentReports = pgTable("agent_reports", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  monitorId: uuid("monitor_id").notNull().references(() => monitors.id, { onDelete: "cascade" }),
+  agentId: uuid("agent_id").references(() => agents.id, { onDelete: "set null" }),
+  kind: text("kind").notNull(),                           // auto | checkup | down
+  incidentId: uuid("incident_id"),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  // What Vigil saw from outside at that moment, to compare with the view from inside.
+  status: text("status"),
+  category: text("category"),
+  latencyMs: integer("latency_ms"),
+  data: jsonb("data").notNull(),
+}, (t) => [
+  index("agent_reports_monitor_idx").on(t.monitorId, t.at),
+  uniqueIndex("agent_reports_auto_idx").on(t.monitorId).where(sql`${t.kind} = 'auto'`),
+  uniqueIndex("agent_reports_incident_idx").on(t.incidentId).where(sql`${t.kind} = 'down'`),
+]);

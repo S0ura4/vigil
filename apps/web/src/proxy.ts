@@ -6,7 +6,8 @@ import { ARTICLES } from "@/lib/articles";
 /** Session gate: everything else needs a valid session for an active user. Logout is open so it also works after the session has ended. */
 const PUBLIC = ["/login", "/api/auth/login", "/api/auth/logout", "/signup", "/api/auth/signup", "/welcome", "/check"];
 // Whole subtrees that are public: the blog and the signed-out API (rate limited in the handlers).
-const PUBLIC_PREFIX = ["/blog", "/api/public"];
+// /agent = the server script itself (no secrets in it); /api/agent = its calls, checked by token in the handlers.
+const PUBLIC_PREFIX = ["/blog", "/api/public", "/agent", "/api/agent"];
 
 export async function proxy(req: NextRequest) {
   if (!process.env.SESSION_SECRET) {

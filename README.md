@@ -56,6 +56,19 @@ Host it **off** the infrastructure it monitors, and set `HEARTBEAT_URL` (healthc
 
 Alerts go To the sender mailbox, with all recipients in BCC. Subjects start with `[DOWN]`, `[RECOVERED]`, `[STILL DOWN]` or `[UPSTREAM …]`, so you can build Outlook rules on them.
 
+## Server checkups
+
+Shows a site's logs, containers, memory and disk from inside its server (admins only).
+
+1. **Servers** page: name the server, copy the command, run it there. It installs `vigil-agent` (one Python file, systemd service).
+2. Press **Link** next to each site you want. Its page then has a **Server** section with a verdict, the problems found in the logs, and **Run checkup**.
+
+A checkup also runs every 5 minutes (only the latest is kept) and once whenever a site goes down (kept 30 days).
+
+The agent makes outgoing HTTPS calls only, reads only, and hides passwords, tokens and cookies before sending. Vigil can only name a site, never a command or file, and the agent refuses sites that are not in that server's nginx config. It does not update itself: run the install command again without `--code` to update, or with `--remove` to uninstall. On the server, `vigil-agent.py check <site>` prints a report without sending it.
+
+Code: `apps/web/public/agent/`, `apps/web/src/app/api/agent/`, `packages/db/src/checkup.ts` (verdict rules). Agent tests: `python3 apps/worker/src/agent_test.py`.
+
 ## Telegram fallback
 
 `@BotFather` → `/newbot` → token. Message the bot once, then open
