@@ -1,9 +1,10 @@
 import { backoffSec } from "./backoff";
 import { pickMeme } from "@vigil/db/memes";
-import { desc, eq } from "drizzle-orm";
-import { checks, incidents, monitors, monitorState, type Db, type Monitor, type MonitorState } from "@vigil/db";
+import { and, desc, eq } from "drizzle-orm";
+import { agents, checks, incidents, monitors, monitorState, secondChecks, type Db, type Monitor, type MonitorState } from "@vigil/db";
 import { runCheck, type CheckResult } from "./check";
 import { transition, type Notice } from "./state";
+import { opinion, type Opinion } from "./second";
 import { config, log } from "./config";
 import { dispatch } from "./notify/dispatch";
 import { buildAlertEmail, type EmailCheck } from "@vigil/db/email";
@@ -66,10 +67,11 @@ export class Scheduler {
       incidentStart = inc?.startedAt ?? null;
     }
 
+    const second = r.ok ? "none" : await this.second(m);
     const { next, event, notify } = transition(
       { status: base.status!, consecutiveFails: base.consecutiveFails!, consecutiveOks: base.consecutiveOks!, lastAlertAt: base.lastAlertAt ?? null },
       r.ok,
-      { failThreshold: config.failThreshold, recoverThreshold: config.recoverThreshold, alertAfterMinutes: config.alertAfterMinutes, reminderMinutes: config.reminderMinutes, downSince: incidentStart ?? base.lastChangeAt ?? null, now },
+      { failThreshold: config.failThreshold, recoverThreshold: config.recoverThreshold, alertAfterMinutes: config.alertAfterMinutes, reminderMinutes: config.reminderMinutes, downSince: incidentStart ?? base.lastChangeAt ?? null, now, second },
     );
 
     let cause: EmailCheck | null = null;
@@ -88,7 +90,10 @@ export class Scheduler {
     }
 
     // Gentle on struggling servers: check less often while it stays down (normal pace again on recovery).
-    const wait = backoffSec({ ok: r.ok, category: r.category, consecutiveFails: next.consecutiveFails, failThreshold: config.failThreshold, intervalSec: m.intervalSec, retryAfter: r.detail?.retryAfter });
+    let wait = backoffSec({ ok: r.ok, category: r.category, consecutiveFails: next.consecutiveFails, failThreshold: config.failThreshold, intervalSec: m.intervalSec, retryAfter: r.detail?.retryAfter });
+    // It works from the other location, so it isn't struggling: keep looking every minute (not when it asked us to slow down).
+    if (wait && second === "up" && !["rate_limited", "bot_challenge"].includes(r.category) && !r.detail?.retryAfter) wait = Math.min(wait, Math.max(60, m.intervalSec));
+    if (second === "up" && next.consecutiveFails === config.failThreshold) log("second", `${m.name}: ${r.category} from here, but it works from the second location; not marked down`);
     const slot = this.slots.get(m.id);
     let nextAt = Date.now() + (wait ?? m.intervalSec) * 1000;
     // Backoff must not push the first alert past its time: check again when it falls due (unless the server set the pace).
@@ -113,6 +118,15 @@ export class Scheduler {
       log("alert", `${notify} ${m.name}`, { code: r.statusCode, category: r.category });
       await this.alert(m, r, notify, incidentStart, now, cause);
     }
+  }
+
+  /** Ask the second checker's latest answer. Sites with a keyword rule are decided here alone: it only sees status codes. */
+  private async second(m: Monitor): Promise<Opinion> {
+    if (m.keyword) return "none";
+    const [checker] = await this.db.select({ id: agents.id, seen: agents.lastSeenAt }).from(agents).where(and(eq(agents.checker, true), eq(agents.checkerReady, true))).limit(1);
+    if (!checker) return "none";
+    const [row] = await this.db.select().from(secondChecks).where(and(eq(secondChecks.monitorId, m.id), eq(secondChecks.agentId, checker.id)));
+    return opinion(row ?? null, checker.seen, new Date());
   }
 
   private async alert(m: Monitor, r: CheckResult, event: Exclude<Notice, null>, since: Date | null, now: Date, cause: EmailCheck | null) {

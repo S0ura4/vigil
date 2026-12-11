@@ -19,14 +19,14 @@ export async function POST(req: Request) {
     const [inc] = await q`SELECT 1 FROM incidents WHERE id = ${incidentId} AND monitor_id = ${monitorId}`;
     if (!inc) return Response.json({ error: "Unknown incident" }, { status: 404 });
   }
-  const data = q.json(cleanReport(b.data) as never);
+  const data = JSON.stringify(cleanReport(b.data)); // cast below: q.json() breaks once drizzle has used this client
   await q.begin(async (tx) => {
     if (kind === "auto") await tx`DELETE FROM agent_reports WHERE monitor_id = ${monitorId} AND kind = 'auto'`;
     const [s] = await tx<Array<{ status: string; category: string | null; last_latency_ms: number | null }>>`
       SELECT status, category, last_latency_ms FROM monitor_state WHERE monitor_id = ${monitorId}`;
     await tx`
       INSERT INTO agent_reports (monitor_id, agent_id, kind, incident_id, status, category, latency_ms, data)
-      VALUES (${monitorId}, ${agent.id}, ${kind}, ${incidentId}, ${s?.status ?? null}, ${s?.category ?? null}, ${s?.last_latency_ms ?? null}, ${data})
+      VALUES (${monitorId}, ${agent.id}, ${kind}, ${incidentId}, ${s?.status ?? null}, ${s?.category ?? null}, ${s?.last_latency_ms ?? null}, ${data}::text::jsonb)
       ON CONFLICT DO NOTHING`;
     if (kind === "checkup") await tx`UPDATE agent_links SET checkup_at = NULL WHERE monitor_id = ${monitorId}`;
   });

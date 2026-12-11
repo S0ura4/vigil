@@ -55,13 +55,13 @@ export async function issueCode(agentId: string): Promise<string | null> {
 }
 
 export type SiteMatch = FoundSite & { monitorId: string | null; monitorName: string | null; linked: boolean; linkedElsewhere: string | null };
-export type ServerRow = { id: string; name: string; hostname: string | null; version: string | null; connected: boolean; lastSeenAt: string | null; server: ServerInfo | null; sites: SiteMatch[] };
+export type ServerRow = { id: string; name: string; hostname: string | null; version: string | null; connected: boolean; lastSeenAt: string | null; server: ServerInfo | null; checker: boolean; checkerReady: boolean; sites: SiteMatch[] };
 
 export async function listServers(): Promise<ServerRow[]> {
   const q = getSql();
   const [rows, mons, links] = await Promise.all([
-    q<Array<{ id: string; name: string; hostname: string | null; version: string | null; connected: boolean; last_seen_at: string | null; server: unknown; sites: unknown }>>`
-      SELECT id, name, hostname, version, token_hash IS NOT NULL AS connected, last_seen_at, server, sites FROM agents ORDER BY created_at`,
+    q<Array<{ id: string; name: string; hostname: string | null; version: string | null; connected: boolean; last_seen_at: string | null; server: unknown; sites: unknown; checker: boolean; checker_ready: boolean }>>`
+      SELECT id, checker, checker_ready, name, hostname, version, token_hash IS NOT NULL AS connected, last_seen_at, server, sites FROM agents ORDER BY created_at`,
     q<Array<{ id: string; name: string; url: string }>>`SELECT id, name, url FROM monitors ORDER BY length(url)`,
     q<Array<{ monitor_id: string; agent_id: string; agent: string }>>`SELECT l.monitor_id, l.agent_id, a.name AS agent FROM agent_links l JOIN agents a ON a.id = l.agent_id`,
   ]);
@@ -75,7 +75,7 @@ export async function listServers(): Promise<ServerRow[]> {
   const linkOf = new Map(links.map((l) => [l.monitor_id, l]));
   return rows.map((r) => ({
     id: r.id, name: r.name, hostname: r.hostname, version: r.version, connected: r.connected, lastSeenAt: iso(r.last_seen_at),
-    server: r.server ? cleanServer(r.server) : null,
+    server: r.server ? cleanServer(r.server) : null, checker: r.checker, checkerReady: r.checker_ready,
     sites: cleanSites(r.sites).map((s) => {
       const m = byHost.get(s.host);
       const l = m && linkOf.get(m.id);

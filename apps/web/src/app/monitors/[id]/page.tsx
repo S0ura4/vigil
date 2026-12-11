@@ -47,6 +47,12 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
         UNION ALL SELECT u.username, true FROM monitor_shares s JOIN users u ON u.id = s.user_id WHERE s.monitor_id = ${m.id} AND s.co_owner`
     : [];
 
+  // Fails for Vigil but works from the second location: say so, instead of leaving an unexplained "pending".
+  const [elsewhere] = !m.paused && m.state?.status === "pending"
+    ? await getSql()<Array<{ code: number | null; ms: number | null }>>`
+        SELECT c.status_code AS code, c.latency_ms AS ms FROM second_checks c JOIN agents a ON a.id = c.agent_id AND a.checker
+        WHERE c.monitor_id = ${m.id} AND c.fails = 0 AND c.skipped IS NULL AND c.checked_at > now() - interval '3 minutes'`
+    : [];
   const status = m.paused ? "paused" : m.state?.status ?? "unknown";
 
   return (
@@ -73,7 +79,13 @@ export default async function MonitorPage({ params }: { params: Promise<{ id: st
         <div className="card kpi"><div className="label">Last response</div><div className="value">{m.state?.lastLatencyMs ?? "—"}<span className="unit"> ms</span></div><div className="sub">{ago(m.state?.lastCheckedAt)}</div></div>
       </div>
 
-      {m.state?.backoffSec && !m.paused ? (
+      {elsewhere && (
+        <div className="backoff-note">
+          <b>Works from our second location.</b> Vigil&apos;s own check fails{m.state?.lastError ? <> ({m.state.lastError})</> : null}, but the site answers from elsewhere{elsewhere.ms ? ` in ${elsewhere.ms} ms` : ""}, so it is not marked down and nobody is emailed.
+        </div>
+      )}
+
+      {m.state?.backoffSec && !m.paused && !elsewhere ? (
         <div className="backoff-note">
           <b>Going easy on this server.</b> While it keeps failing, Vigil checks every {m.state.backoffSec >= 120 ? `${Math.round(m.state.backoffSec / 60)} minutes` : `${m.state.backoffSec} seconds`} instead of every {m.intervalSec}s
           {m.state.nextCheckAt ? <> (next check {new Date(m.state.nextCheckAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })})</> : null}. It goes back to normal as soon as the site answers.

@@ -1,4 +1,5 @@
 import type { MonitorStatus } from "@vigil/db";
+import { WAIT_CHECKS, type Opinion } from "./second";
 
 export type StateSnapshot = {
   status: MonitorStatus;
@@ -22,6 +23,8 @@ export type TransitionOpts = {
   /** Start of the current outage, when the site is already down. */
   downSince: Date | null;
   now: Date;
+  /** What the checker in another location says (second.ts). */
+  second?: Opinion;
 };
 
 /**
@@ -30,6 +33,7 @@ export type TransitionOpts = {
  *   DOWN for >= alertAfterMinutes -> down alert
  *   DOWN for > reminderMinutes since last alert -> reminder
  *   DOWN --M oks--> UP (recovered alert, only if the down alert went out)
+ * With a second checker, DOWN needs both: while the site works from there it stays PENDING, and an outage ends once it works there again.
  */
 export function transition(prev: StateSnapshot, ok: boolean, o: TransitionOpts): { next: StateSnapshot; event: StateEvent; notify: Notice } {
   if (ok) {
@@ -49,6 +53,14 @@ export function transition(prev: StateSnapshot, ok: boolean, o: TransitionOpts):
   }
 
   const fails = prev.consecutiveFails + 1;
+  const second = o.second ?? "none";
+  if (second === "up") {
+    if (prev.status !== "down") return { next: { ...prev, status: "pending", consecutiveFails: fails, consecutiveOks: 0 }, event: null, notify: null };
+    const oks = prev.consecutiveOks + 1;
+    if (oks < o.recoverThreshold) return { next: { ...prev, consecutiveFails: fails, consecutiveOks: oks }, event: null, notify: null };
+    const told = prev.lastAlertAt !== null;
+    return { next: { status: "pending", consecutiveFails: fails, consecutiveOks: 0, lastAlertAt: told ? o.now : null }, event: "recovered", notify: told ? "recovered" : null };
+  }
   const elapsed = (since: Date, minutes: number) => o.now.getTime() - since.getTime() >= minutes * 60_000;
   if (prev.status === "down") {
     let notify: Notice = null;
@@ -63,7 +75,8 @@ export function transition(prev: StateSnapshot, ok: boolean, o: TransitionOpts):
       notify,
     };
   }
-  if (fails >= o.failThreshold) {
+  const hold = second === "unsure" || (second === "waiting" && fails < o.failThreshold + WAIT_CHECKS);
+  if (fails >= o.failThreshold && !hold) {
     const now = o.alertAfterMinutes <= 0;
     return {
       next: { status: "down", consecutiveFails: fails, consecutiveOks: 0, lastAlertAt: now ? o.now : null },

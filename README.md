@@ -67,6 +67,10 @@ A checkup also runs every 5 minutes (only the latest is kept) and once whenever 
 
 The agent makes outgoing HTTPS calls only, reads only, and hides passwords, tokens and cookies before sending. Vigil can only name a site, never a command or file, and the agent refuses sites that are not in that server's nginx config. It does not update itself: run the install command again without `--code` to update, or with `--remove` to uninstall. On the server, `vigil-agent.py check <site>` prints a report without sending it.
 
+### Second checker
+
+On **Servers**, press **Use as second checker** for one server in another region, then run `vigil-agent.py checker on` there (both are needed). When a site fails for Vigil, that server is asked to look too. The site is marked down only if it fails there twice in a row; if it works there, it stays "pending" and nobody is emailed. If the checker is offline or can't judge a site (it runs on that same server, or has a keyword rule), Vigil decides alone. Rules: `apps/worker/src/second.ts`.
+
 Code: `apps/web/public/agent/`, `apps/web/src/app/api/agent/`, `packages/db/src/checkup.ts` (verdict rules). Agent tests: `python3 apps/worker/src/agent_test.py`.
 
 ## Telegram fallback

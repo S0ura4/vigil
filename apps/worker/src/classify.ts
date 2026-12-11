@@ -1,18 +1,7 @@
 import type { CheckCategory } from "@vigil/db";
+import { parseExpected } from "@vigil/db/expected";
 
-/** Parse "200-399,401,418" into a matcher. Invalid parts are ignored; empty -> 200-399. */
-export function parseExpected(spec: string): (code: number) => boolean {
-  const ranges: Array<[number, number]> = [];
-  for (const part of spec.split(",").map((s) => s.trim()).filter(Boolean)) {
-    const m = part.match(/^(\d{3})(?:\s*-\s*(\d{3}))?$/);
-    if (!m) continue;
-    const a = Number(m[1]);
-    const b = m[2] ? Number(m[2]) : a;
-    ranges.push([Math.min(a, b), Math.max(a, b)]);
-  }
-  if (ranges.length === 0) ranges.push([200, 399]);
-  return (code) => ranges.some(([a, b]) => code >= a && code <= b);
-}
+export { parseExpected };
 
 const TLS_CODES = /^(CERT_|ERR_TLS|ERR_SSL|UNABLE_TO_|DEPTH_ZERO|SELF_SIGNED|HOSTNAME_MISMATCH|ERR_CERT)/;
 

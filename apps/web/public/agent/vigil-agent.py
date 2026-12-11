@@ -7,16 +7,18 @@ What it does
 What it can't do
   * it opens no port, changes nothing, and never runs a command, URL or file path that Vigil sends.
     Vigil may only name a site, and the site must already be in this server's nginx config.
+  * one exception, off unless you run "checker on" here: as Vigil's second checker it also opens public web addresses
+    that Vigil asks about, and sends back only the status code and the time. Private addresses are refused.
   * it does not update itself: re-run the install command for a new version.
 
-Usage: vigil-agent.py sites | check <site> | enroll --url URL --code CODE | run
+Usage: vigil-agent.py sites | check <site> | checker on|off | enroll --url URL --code CODE | run
        ("sites" and "check" only print to the screen; nothing is sent.)
 Python 3.8+, standard library only.
 """
-import argparse, collections, datetime, glob, json, os, re, shutil, socket, subprocess, sys, time
-import urllib.error, urllib.request
+import argparse, collections, concurrent.futures, datetime, glob, ipaddress, json, os, re, shutil, socket, subprocess, sys, time
+import urllib.error, urllib.parse, urllib.request
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 CONFIG = "/etc/vigil-agent/config.json"
 NGINX_CONF = os.environ.get("VIGIL_NGINX_CONF", "/etc/nginx/nginx.conf")
 UA = "vigil-agent/" + VERSION
@@ -440,6 +442,73 @@ def checkup(host, path="/"):
             "issues": found[:40], "logs": logs, "tookMs": round((time.time() - t0) * 1000)}
 
 
+# ------------------------------------------------------------------ second checker (opt-in)
+class Skip(Exception):
+    """This server can't or won't judge that address."""
+
+
+def public_ip(host):
+    """The address to connect to. Refuses private ones and this very server (a request to itself proves nothing)."""
+    ips = [i[4][0] for i in socket.getaddrinfo(host, None, socket.AF_INET, socket.SOCK_STREAM)]
+    for ip in ips:
+        if not ipaddress.ip_address(ip).is_global:
+            raise Skip("not a public address")
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            try:
+                s.bind((ip, 0))  # only works for an address of this machine
+            except OSError:
+                continue
+        raise Skip("runs on this same server")
+    return ips[0]
+
+
+def look(url, timeout):
+    """Open a web address like a visitor: follow redirects (each one checked again), certificate must be valid."""
+    end, total = time.time() + timeout, 0
+    for _ in range(8):
+        u = urllib.parse.urlsplit(url)
+        port = u.port or (443 if u.scheme == "https" else 80)
+        if u.scheme not in ("http", "https") or not u.hostname or port not in (80, 443, 8080, 8443) or re.search(r"[\s\x00-\x1f]", url):
+            raise Skip("address not allowed")
+        try:
+            ip = public_ip(u.hostname)
+        except (OSError, UnicodeError):
+            return {"code": None, "ms": total, "error": "name not found"}
+        left = max(1, end - time.time())
+        _, out = run(["curl", "-q", "-gs", "-o", "/dev/null", "--noproxy", "*", "--proto", "=http,https", "--max-time", "%.1f" % left,
+                      "-A", "VigilMonitor/0.1 (+uptime check; second location)", "--resolve", "%s:%d:%s" % (u.hostname, port, ip),
+                      "-w", "\n%{http_code}\t%{time_starttransfer}\t%{time_total}\t%{redirect_url}\t%{errormsg}", "--", url], left + 5)
+        p = (out.rsplit("\n", 1)[-1].split("\t") + [""] * 5)[:5]
+        try:
+            code = int(p[0])
+            total += round(float(p[1] if code else p[2]) * 1000)
+        except ValueError:
+            raise Skip("could not run curl")
+        if not code:
+            return {"code": None, "ms": total, "error": redact(p[4])[:200] or "no answer"}
+        if 300 <= code < 400 and p[3]:
+            url = p[3]
+            if time.time() >= end:
+                return {"code": None, "ms": total, "error": "timed out"}
+            continue
+        return {"code": code, "ms": total}
+    return {"code": None, "ms": total, "error": "too many redirects"}
+
+
+def second_looks(asks):
+    def one(a):
+        res = {"monitorId": a.get("monitorId")}
+        try:
+            res.update(look(str(a.get("url", "")), min(60, max(1, int(a.get("timeoutSec", 10))))))
+        except Skip as e:
+            res["skipped"] = str(e)
+        except Exception as e:
+            res["skipped"] = "check failed: " + type(e).__name__
+        return res
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        return list(pool.map(one, asks[:40]))
+
+
 # ------------------------------------------------------------------ talking to Vigil
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):
@@ -471,25 +540,44 @@ def cmd_enroll(a):
     except (OSError, ValueError) as e:
         sys.exit("Could not reach Vigil: %s" % e)
     os.makedirs(os.path.dirname(a.config), mode=0o700, exist_ok=True)
-    fd = os.open(a.config + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        json.dump({"url": a.url.rstrip("/"), "token": r["token"]}, f)
-    os.replace(a.config + ".new", a.config)
+    save_config(a.config, {"url": a.url.rstrip("/"), "token": r["token"]})
     say("Connected to Vigil as \"%s\"." % r.get("name", "server"))
 
 
+def save_config(path, cfg):
+    fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(cfg, f)
+    os.replace(path + ".new", path)
+
+
+def load_config(path):
+    with open(path) as f:
+        return json.load(f)
+
+
+def cmd_checker(a):
+    cfg = load_config(a.config)
+    cfg["checker"] = a.state == "on"
+    save_config(a.config, cfg)
+    say("Second checker is %s. It takes effect within a minute." % a.state)
+
+
 def cmd_run(a):
-    with open(a.config) as f:
-        cfg = json.load(f)
+    cfg = load_config(a.config)
     say("vigil-agent %s: checking in with %s" % (VERSION, cfg["url"]))
     wait, fails = 20, 0
     while True:
         try:
+            cfg = load_config(a.config)
+            checker = cfg.get("checker") is True
             sites = [{"host": h, "ports": s["ports"], "php": s["php"]} for h, s in sorted(discover().items())][:200]
-            r = post(cfg["url"], "/api/agent/poll", {"version": VERSION, "hostname": socket.gethostname(), "sites": sites, "server": host_info()}, cfg["token"])
+            r = post(cfg["url"], "/api/agent/poll", {"version": VERSION, "hostname": socket.gethostname(), "sites": sites, "server": host_info(), "checker": checker}, cfg["token"])
             if fails:
                 say("back in touch with Vigil")
             fails, wait = 0, max(10, min(300, int(r.get("pollSec", 20))))
+            if checker and r.get("second"):
+                post(cfg["url"], "/api/agent/second", {"results": second_looks(r["second"])}, cfg["token"])
             for job in (r.get("jobs") or [])[:20]:
                 data = checkup(str(job.get("host", "")), str(job.get("path", "/")))
                 post(cfg["url"], "/api/agent/report", {"monitorId": job.get("monitorId"), "kind": job.get("kind"), "incidentId": job.get("incidentId"), "data": data}, cfg["token"])
@@ -517,10 +605,13 @@ def main():
     e = sub.add_parser("enroll"); e.add_argument("--url", required=True); e.add_argument("--code", required=True)
     r = sub.add_parser("run"); r.add_argument("--once", action="store_true")
     c = sub.add_parser("check"); c.add_argument("host"); c.add_argument("--path", default="/")
+    k = sub.add_parser("checker"); k.add_argument("state", choices=["on", "off"])
     sub.add_parser("sites"); sub.add_parser("version")
     a = p.parse_args()
     if a.cmd == "enroll":
         cmd_enroll(a)
+    elif a.cmd == "checker":
+        cmd_checker(a)
     elif a.cmd == "run":
         cmd_run(a)
     elif a.cmd == "check":

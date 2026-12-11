@@ -15,7 +15,8 @@
     "./urlkey": "./src/urlkey.ts",
     "./memes": "./src/memes.ts",
     "./news": "./src/news.ts",
-    "./checkup": "./src/checkup.ts"
+    "./checkup": "./src/checkup.ts",
+    "./expected": "./src/expected.ts"
   },
   "scripts": {
     "generate": "drizzle-kit generate",

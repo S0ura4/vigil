@@ -350,6 +350,21 @@ export const agents = pgTable("agents", {
   version: text("version"),
   sites: jsonb("sites").notNull().default([]),            // sites found in its nginx config: [{host, ports, php}]
   server: jsonb("server"),                                // latest load / memory / disk
+  // Second checker: needs both the admin's choice here (one server at most) and "checker on" on the server itself.
+  checker: boolean("checker").notNull().default(false),
+  checkerReady: boolean("checker_ready").notNull().default(false),
+});
+
+/** Latest look at a failing site from the second checker's location. See apps/worker/src/second.ts. */
+export const secondChecks = pgTable("second_checks", {
+  monitorId: uuid("monitor_id").primaryKey().references(() => monitors.id, { onDelete: "cascade" }),
+  agentId: uuid("agent_id").references(() => agents.id, { onDelete: "cascade" }),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
+  statusCode: integer("status_code"),
+  latencyMs: integer("latency_ms"),
+  error: text("error"),
+  skipped: text("skipped"),                               // why it can't judge this site (e.g. runs on the same server)
+  fails: integer("fails").notNull().default(0),           // failed looks in a row
 });
 
 /** Which server a monitored site runs on. An agent may only report on sites linked to it. */

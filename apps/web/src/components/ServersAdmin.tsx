@@ -61,7 +61,8 @@ export function ServersAdmin({ servers }: { servers: ServerRow[] }) {
           <div key={s.id} className="card section">
             <div className="srv-top">
               <h2 style={{ margin: 0, display: "flex", gap: 8, alignItems: "center" }}><span className={`dot ${live ? "up" : s.lastSeenAt ? "down" : "unknown"}`} /> {s.name}</h2>
-              <span style={{ display: "flex", gap: 8 }}>
+              <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {s.connected && <button className="btn tiny" disabled={busy} onClick={() => run(async () => { await call(`/api/servers/${s.id}`, "PATCH", { checker: !s.checker }); })}>{s.checker ? "Stop second checks" : "Use as second checker"}</button>}
                 <button className="btn tiny" disabled={busy} onClick={() => run(async () => show(await call(`/api/servers/${s.id}`, "POST")))}>{s.connected ? "Reconnect" : "New code"}</button>
                 <button className="btn tiny danger" disabled={busy} onBlur={() => setAsking(null)}
                   onClick={() => (asking === s.id ? run(async () => { await call(`/api/servers/${s.id}`, "DELETE"); setAsking(null); }) : setAsking(s.id))}>{asking === s.id ? "Click again to disconnect" : "Disconnect"}</button>
@@ -71,6 +72,13 @@ export function ServersAdmin({ servers }: { servers: ServerRow[] }) {
               {!s.connected ? "Waiting for the install command to be run." : <>Last seen {ago(s.lastSeenAt)}
                 {s.server && <> · memory {memPct(s.server)}% · disk {Math.max(0, ...s.server.disks.map(diskPct))}% · load {s.server.load[0]} on {s.server.cpus} cores</>} · script {s.version}</>}
             </p>
+            {s.checker && (
+              <p style={{ fontSize: 13, margin: "0 0 12px" }}>
+                <span className={`pill ${s.checkerReady && live ? "ok" : "warn"}`}>Second checker</span>{" "}
+                {s.checkerReady ? <span className="dim">A site is only marked down when it fails from this server too.</span>
+                  : <span className="dim">One step left. Run on the server: <code className="mono">sudo python3 /usr/local/lib/vigil-agent/vigil-agent.py checker on</code></span>}
+              </p>
+            )}
             {s.sites.length > 0 && (
               <table className="table compact srv-sites">
                 <thead><tr><th>Site on this server</th><th>In Vigil</th><th /></tr></thead>

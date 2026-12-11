@@ -49,4 +49,24 @@ class Nginx(unittest.TestCase):
         A.discover = lambda: {}
         self.assertIn("error", A.checkup("evil.example", "/"))
 
+class SecondChecker(unittest.TestCase):
+    def test_refuses_private_odd_and_own_addresses(self):
+        for url in ["http://127.0.0.1/", "http://localhost/", "http://169.254.169.254/latest/meta-data", "http://10.0.0.5/", "http://192.168.1.1/", "http://2130706433/",
+                    "file:///etc/passwd", "gopher://example.com/", "http://example.com:22/", "https://example.com/ -o /tmp/x", "http:///x"]:
+            with self.assertRaises(A.Skip, msg=url):
+                A.look(url, 3)
+    def test_redirect_to_private_address_is_refused(self):
+        calls = []
+        real_ip, real_run = A.public_ip, A.run
+        A.public_ip = lambda h: "93.184.215.14" if h == "good.example" else real_ip(h)
+        A.run = lambda args, t=0: (calls.append(args), (0, "\n302\t0.1\t0.1\thttp://169.254.169.254/\t"))[1]
+        try:
+            with self.assertRaises(A.Skip):
+                A.look("https://good.example/", 5)
+        finally:
+            A.public_ip, A.run = real_ip, real_run
+        self.assertEqual(len(calls), 1)
+    def test_bad_request_never_breaks_the_batch(self):
+        self.assertTrue(all("skipped" in r for r in A.second_looks([{}, {"url": 5}, {"url": "http://127.0.0.1", "timeoutSec": "x"}])))
+
 if __name__ == "__main__": unittest.main()
