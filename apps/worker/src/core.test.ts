@@ -32,27 +32,41 @@ test("classification", () => {
   assert.equal(classify({ kind: "response", statusCode: 200, latencyMs: 1, keywordMissing: true }, "200", 2000).category, "unexpected");
 });
 
-test("state machine: alerts on transitions only", () => {
-  const opts = (min = 0) => ({ failThreshold: 3, recoverThreshold: 2, reminderMinutes: 30, now: new Date(Date.UTC(2026, 0, 1, 0, min)) });
+/** Feeds checks (minute, ok) through the state machine the way the scheduler does. */
+function simulate(alertAfterMinutes: number, checks: Array<[number, boolean]>) {
   let s: StateSnapshot = { status: "up", consecutiveFails: 0, consecutiveOks: 5, lastAlertAt: null };
-  const events: Array<string | null> = [];
-  const step = (ok: boolean, min = 0) => {
-    const r = transition(s, ok, opts(min));
+  let downSince: Date | null = null;
+  const events: string[] = [], notices: string[] = [];
+  for (const [min, ok] of checks) {
+    const now = new Date(Date.UTC(2026, 0, 1, 0, min));
+    const r = transition(s, ok, { failThreshold: 3, recoverThreshold: 2, alertAfterMinutes, reminderMinutes: 30, downSince, now });
     s = r.next;
-    events.push(r.event);
-  };
-  step(false); step(false);
-  assert.equal(s.status, "pending");
-  step(false);
-  assert.equal(s.status, "down");
-  step(false, 1); step(false, 10);
-  step(false, 31);   // reminder after 30m
-  step(true, 32);    // one ok is not enough
-  assert.equal(s.status, "down");
-  step(false, 33);   // flap resets ok streak
-  step(true, 34); step(true, 35);
-  assert.equal(s.status, "up");
-  assert.deepEqual(events, [null, null, "down", null, null, "reminder", null, null, null, "recovered"]);
+    if (r.event === "down") downSince = now;
+    if (r.event === "recovered") downSince = null;
+    if (r.event) events.push(`${min} ${r.event}`);
+    if (r.notify) notices.push(`${min} ${r.notify}`);
+  }
+  return { status: s.status, events, notices };
+}
+
+test("alerts: a short outage is recorded but nobody is emailed", () => {
+  const r = simulate(15, [[0, false], [0, false], [0, false], [5, false], [14, false], [15, true], [16, true]]);
+  assert.deepEqual(r, { status: "up", events: ["0 down", "16 recovered"], notices: [] });
+});
+
+test("alerts: down email after 15 minutes, then reminder, then one recovery email", () => {
+  const r = simulate(15, [[0, false], [0, false], [0, false], [14, false], [15, false], [20, false], [44, false], [45, false], [46, true], [47, false], [48, true], [49, true]]);
+  assert.deepEqual(r, { status: "up", events: ["0 down", "49 recovered"], notices: ["15 down", "45 reminder", "49 recovered"] });
+});
+
+test("alerts: every outage gets its own 15 minutes", () => {
+  const down = (m: number): Array<[number, boolean]> => [[m, false], [m, false], [m, false]];
+  const up = (m: number): Array<[number, boolean]> => [[m, true], [m, true]];
+  assert.deepEqual(simulate(15, [...down(0), [16, false], ...up(17), ...down(18), [25, false], ...up(26)]).notices, ["16 down", "17 recovered"]);
+});
+
+test("alerts: with no delay the email goes out as soon as the site is down", () => {
+  assert.deepEqual(simulate(0, [[0, false], [1, false], [2, false], [3, true], [4, true]]).notices, ["2 down", "4 recovered"]);
 });
 
 test("statuspage parser", () => {

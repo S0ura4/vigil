@@ -19,7 +19,7 @@ export function AuthShell({ title, kicker, image, children }: { title: React.Rea
           <span className="l-kicker">{kicker}</span>
           <h2 className="l-serif">{title}</h2>
           <ul className="l-auth-facts">
-            <li><b>&lt;2 min</b> to alert</li><li><b>90 days</b> history</li><li><b>Plain-English</b> alerts</li>
+            <li><b>&lt;2 min</b> to spot an outage</li><li><b>90 days</b> history</li><li><b>Plain-English</b> alerts</li>
           </ul>
         </aside>
         <section className="l-auth-card">{children}</section>

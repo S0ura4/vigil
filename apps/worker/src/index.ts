@@ -16,6 +16,7 @@ log("boot", "vigil worker starting", {
   outlook: mailEnabled() ? `${mailSender()} via ${smtpEnabled() ? `smtp ${config.smtp.host}:${config.smtp.port}` : "graph"}` : "NOT CONFIGURED",
   telegram: telegramEnabled() ? "on" : "off",
   failThreshold: config.failThreshold,
+  alertAfterMinutes: config.alertAfterMinutes,
   concurrency: config.concurrency,
   retention: `raw ${config.rawRetentionHours}h, daily ${config.historyDays}d, log ${config.logDays}d`,
   tz: config.alertTz,

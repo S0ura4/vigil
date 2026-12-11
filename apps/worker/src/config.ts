@@ -10,6 +10,7 @@ export const config = {
   concurrency: num("CHECK_CONCURRENCY", 50),
   failThreshold: num("FAIL_THRESHOLD", 3),
   recoverThreshold: num("RECOVER_THRESHOLD", 2),
+  alertAfterMinutes: num("ALERT_AFTER_MINUTES", 15), // email only once a site has been down this long
   reminderMinutes: num("REMINDER_MINUTES", 30),
   upstreamPollSeconds: num("UPSTREAM_POLL_SECONDS", 90),
   // Raw checks are rolled up into one row per site per day, then deleted. 48h keeps "last 24h" views complete.

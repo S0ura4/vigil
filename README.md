@@ -65,8 +65,9 @@ Telegram fires when Outlook fails twice, when Microsoft 365 is degraded, or for 
 ## Alert logic
 
 ```
-UP --fail--> PENDING --3 fails (~90s)--> DOWN       => [DOWN] email (high importance)
-DOWN --2 oks--> UP                                  => [RECOVERED] with duration
+UP --fail--> PENDING --3 fails (~90s)--> DOWN       => incident opens, shown in the app
+DOWN for 15m (ALERT_AFTER_MINUTES)                   => [DOWN] email (high importance)
+DOWN --2 oks--> UP                                  => [BACK UP] with duration, only if a [DOWN] email went out
 DOWN for 30m since last alert                       => [STILL DOWN] reminder
 ```
 UP means the final response (after redirects) matched the expected codes (default `200-399`).

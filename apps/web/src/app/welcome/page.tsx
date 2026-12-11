@@ -50,7 +50,7 @@ export default async function Welcome() {
             <a href="/check" className="l-btn l-btn-ghost l-btn-lg">Check a site now</a>
           </div>
           <ul className="l-facts">
-            <li><b>&lt;2 min</b> from outage to inbox</li>
+            <li><b>&lt;2 min</b> to spot an outage</li>
             <li><b>90 days</b> of history</li>
             <li><b>One</b> source of truth for every shared site</li>
           </ul>

@@ -3,7 +3,7 @@ import { pickMeme } from "@vigil/db/memes";
 import { desc, eq } from "drizzle-orm";
 import { checks, incidents, monitors, monitorState, type Db, type Monitor, type MonitorState } from "@vigil/db";
 import { runCheck, type CheckResult } from "./check";
-import { transition, type AlertEvent } from "./state";
+import { transition, type Notice } from "./state";
 import { config, log } from "./config";
 import { dispatch } from "./notify/dispatch";
 import { buildAlertEmail, type EmailCheck } from "@vigil/db/email";
@@ -59,14 +59,19 @@ export class Scheduler {
     const [prev] = await this.db.select().from(monitorState).where(eq(monitorState.monitorId, m.id));
     const base = prev ?? ({ status: "unknown", consecutiveFails: 0, consecutiveOks: 0, lastAlertAt: null, openIncidentId: null, lastChangeAt: null } as Partial<MonitorState>);
 
-    const { next, event } = transition(
-      { status: base.status!, consecutiveFails: base.consecutiveFails!, consecutiveOks: base.consecutiveOks!, lastAlertAt: base.lastAlertAt ?? null },
-      r.ok,
-      { failThreshold: config.failThreshold, recoverThreshold: config.recoverThreshold, reminderMinutes: config.reminderMinutes, now },
-    );
-
     let openIncidentId = base.openIncidentId ?? null;
     let incidentStart: Date | null = null;
+    if (openIncidentId) {
+      const [inc] = await this.db.select({ startedAt: incidents.startedAt }).from(incidents).where(eq(incidents.id, openIncidentId));
+      incidentStart = inc?.startedAt ?? null;
+    }
+
+    const { next, event, notify } = transition(
+      { status: base.status!, consecutiveFails: base.consecutiveFails!, consecutiveOks: base.consecutiveOks!, lastAlertAt: base.lastAlertAt ?? null },
+      r.ok,
+      { failThreshold: config.failThreshold, recoverThreshold: config.recoverThreshold, alertAfterMinutes: config.alertAfterMinutes, reminderMinutes: config.reminderMinutes, downSince: incidentStart ?? base.lastChangeAt ?? null, now },
+    );
+
     let cause: EmailCheck | null = null;
     if (event === "down") {
       // Back-date the incident to the first failed check of this streak.
@@ -78,18 +83,19 @@ export class Scheduler {
       openIncidentId = inc.id;
     } else if (event === "recovered" && openIncidentId) {
       const [inc] = await this.db.update(incidents).set({ endedAt: now }).where(eq(incidents.id, openIncidentId)).returning();
-      incidentStart = inc?.startedAt ?? null;
       if (inc) cause = { category: inc.category, statusCode: inc.statusCode, latencyMs: 0, error: inc.error, detail: (inc.detail as CheckDetail | null) ?? null };
       openIncidentId = null;
-    } else if (openIncidentId && event === "reminder") {
-      const [inc] = await this.db.select({ startedAt: incidents.startedAt }).from(incidents).where(eq(incidents.id, openIncidentId));
-      incidentStart = inc?.startedAt ?? null;
     }
 
     // Gentle on struggling servers: check less often while it stays down (normal pace again on recovery).
     const wait = backoffSec({ ok: r.ok, category: r.category, consecutiveFails: next.consecutiveFails, failThreshold: config.failThreshold, intervalSec: m.intervalSec, retryAfter: r.detail?.retryAfter });
     const slot = this.slots.get(m.id);
-    const nextAt = Date.now() + (wait ?? m.intervalSec) * 1000;
+    let nextAt = Date.now() + (wait ?? m.intervalSec) * 1000;
+    // Backoff must not push the first alert past its time: check again when it falls due (unless the server set the pace).
+    if (next.status === "down" && !next.lastAlertAt && incidentStart && !r.detail?.retryAfter) {
+      const dueAt = incidentStart.getTime() + config.alertAfterMinutes * 60_000;
+      nextAt = Math.min(nextAt, Math.max(dueAt, Date.now() + m.intervalSec * 1000));
+    }
     if (slot) slot.nextAt = nextAt;
     if (wait && wait !== base.backoffSec) log("backoff", `${m.name}: ${r.category}, next check in ${wait}s`);
 
@@ -102,13 +108,14 @@ export class Scheduler {
     };
     await this.db.insert(monitorState).values({ monitorId: m.id, ...values }).onConflictDoUpdate({ target: monitorState.monitorId, set: values });
 
-    if (event) {
-      log("alert", `${event} ${m.name}`, { code: r.statusCode, category: r.category });
-      await this.alert(m, r, event, incidentStart, now, cause);
+    if (event) log("state", `${event} ${m.name}${notify ? "" : " (no alert)"}`, { code: r.statusCode, category: r.category });
+    if (notify) {
+      log("alert", `${notify} ${m.name}`, { code: r.statusCode, category: r.category });
+      await this.alert(m, r, notify, incidentStart, now, cause);
     }
   }
 
-  private async alert(m: Monitor, r: CheckResult, event: Exclude<AlertEvent, null>, since: Date | null, now: Date, cause: EmailCheck | null) {
+  private async alert(m: Monitor, r: CheckResult, event: Exclude<Notice, null>, since: Date | null, now: Date, cause: EmailCheck | null) {
     const recent = await this.db
       .select({ ok: checks.ok, category: checks.category })
       .from(checks).where(eq(checks.monitorId, m.id)).orderBy(desc(checks.checkedAt)).limit(30);
